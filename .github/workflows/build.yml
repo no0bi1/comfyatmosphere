@@ -13,7 +13,7 @@ jobs:
         with:
           fetch-depth: 0   # cmake/version.cmake reads the version from git
 
-      - name: Configure (32-bit: the 1.12 client is x86)
+      - name: Configure (32-bit only, the 1.12 client is x86)
         run: cmake -B build -A Win32 -DCOMFY_BUILD_UNIT_TESTS=ON
 
       - name: Build
