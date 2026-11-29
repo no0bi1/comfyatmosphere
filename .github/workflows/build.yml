@@ -1,0 +1,32 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-x86:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # cmake/version.cmake reads the version from git
+
+      - name: Configure (32-bit: the 1.12 client is x86)
+        run: cmake -B build -A Win32 -DCOMFY_BUILD_UNIT_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Offline time-of-day tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload comfyatmos.dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: comfyatmos-win32
+          path: |
+            comfyatmos.dll
+            comfyatmos.ini
+          if-no-files-found: error
