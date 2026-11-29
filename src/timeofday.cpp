@@ -349,6 +349,118 @@ namespace
     bool   g_moved   = false;      // the player moved the hour since it was last written (TimePersistTick)
     double g_movedAt = 0.0;
 
+    // Computer time, the way LocalTimeSky.dll does it: not a write into the client's clock, which the client puts
+    // back every frame or two (the log's "OVERWRITTEN" counts, and the sun's 60 degree jumps once a minute when the
+    // server's time arrives), but the five calls in the sky and lighting code that ask the clock for the time,
+    // pointed at functions that answer with the computer's time. The clock keeps the server's time, so the minimap
+    // and GetGameTime still show it. Only calls that still go to the stock functions are changed.
+    constexpr DWORD kFnMinute   = 0x006424C0;   // the clock's minute of the day, int
+    constexpr DWORD kFnFraction = 0x00643A70;   // the clock's fraction of the day, float (in st0)
+    struct SkySite { DWORD site, target; };
+    const SkySite kSkySites[5] = {
+        { 0x00482BD1, kFnMinute }, { 0x00482BDD, kFnFraction },   // the lighting
+        { 0x006C5F66, kFnMinute }, { 0x006C5F72, kFnFraction },   // the sky colours
+        { 0x00483DDC, kFnMinute },                                // the sun and moons' place (minute + 12 h)
+    };
+    enum SkyState { kSkyUntried, kSkyOurs, kSkyOther, kSkyFailed };
+    SkyState g_sky = kSkyUntried;   // kSkyOther: LocalTimeSky.dll does it already
+
+    int __cdecl SkyMinute()
+    {
+        SYSTEMTIME t = {};
+        GetLocalTime(&t);
+        return t.wHour * 60 + t.wMinute;
+    }
+
+    float __cdecl SkyFraction()
+    {
+        SYSTEMTIME t = {};
+        GetLocalTime(&t);
+        const float minutes = t.wHour * 60.0f + t.wMinute + t.wSecond / 60.0f + t.wMilliseconds / 60000.0f;
+        const float f = minutes / 1440.0f;
+        return f < 1.0f ? f : std::nextafter(1.0f, 0.0f);
+    }
+
+    // Where the call at 'site' goes now, or 0 when there is no "call rel32" there.
+    DWORD CallTarget(DWORD site, uintptr_t slide)
+    {
+        BYTE b[5] = {};
+        if (!SafeRead(site + slide, b, 5) || b[0] != 0xE8)
+            return 0;
+        int rel = 0;
+        memcpy(&rel, b + 1, 4);
+        return static_cast<DWORD>(site + slide + 5 + rel);
+    }
+
+    bool SetCall(DWORD site, uintptr_t slide, DWORD target)
+    {
+        BYTE* p = reinterpret_cast<BYTE*>(site + slide);
+        DWORD old = 0;
+        if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
+            return false;
+        const int rel = static_cast<int>(target - (reinterpret_cast<DWORD>(p) + 5));
+        memcpy(p + 1, &rel, 4);
+        VirtualProtect(p, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p, 5);
+        return true;
+    }
+
+    void SkyUnhook()
+    {
+        if (g_sky != kSkyOurs)
+            return;
+        const uintptr_t slide = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) - 0x00400000;
+        for (const SkySite& s : kSkySites)
+            SetCall(s.site, slide, s.target + static_cast<DWORD>(slide));
+        g_sky = kSkyUntried;
+        Log("time: the sky's five time calls are the client's own again");
+    }
+
+    // Once, when the computer's time is first wanted. All five calls are checked before any is changed.
+    void SkyTry()
+    {
+        if (g_sky != kSkyUntried)
+            return;
+        if (GetModuleHandleA("LocalTimeSky.dll") != nullptr)
+        {
+            g_sky = kSkyOther;
+            Log("time: LocalTimeSky.dll is loaded, so it points the sky at the computer's time; comfyatmos only "
+                "follows it for its own effects");
+            return;
+        }
+        const uintptr_t slide = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) - 0x00400000;
+        for (const SkySite& s : kSkySites)
+            if (CallTarget(s.site, slide) != s.target + slide)
+            {
+                g_sky = kSkyFailed;
+                Log("time: the sky's time calls are not the stock 1.12.1 ones (at 0x%08X), so the computer's time is "
+                    "written into the client's clock instead", static_cast<unsigned>(s.site));
+                return;
+            }
+        for (const SkySite& s : kSkySites)
+        {
+            const DWORD mine = s.target == kFnMinute ? reinterpret_cast<DWORD>(&SkyMinute)
+                                                     : reinterpret_cast<DWORD>(&SkyFraction);
+            if (!SetCall(s.site, slide, mine))
+            {
+                g_sky = kSkyOurs;   // whatever was changed is put back
+                SkyUnhook();
+                g_sky = kSkyFailed;
+                Log("time: could not change the sky's time calls, so the computer's time is written into the "
+                    "client's clock instead");
+                return;
+            }
+        }
+        g_sky = kSkyOurs;
+        Log("time: the sky's five time calls now answer with the computer's time; the client's clock keeps the "
+            "server's time (the minimap and GetGameTime show it)");
+    }
+
+    bool SkyLocal()
+    {
+        return g_sky == kSkyOurs || g_sky == kSkyOther;
+    }
+
     void Moved()
     {
         g_moved = true;
@@ -468,6 +580,22 @@ void TimeToggleDayNight()
         static_cast<int>(fmodf(g_hour * 60.0f, 60.0f)));
 }
 
+// While the sky follows the computer's time and the client's clock still holds the server's, the effects that read the
+// clock (the sun's light and shadows, the night, the lamps) are given the computer's time here.
+bool TimeLocalHour(float& hour)
+{
+    if (!g_cfg.time.enabled || !g_cfg.time.localTime || g_otherDll || !SkyLocal())
+        return false;
+    hour = LocalHour();
+    return true;
+}
+
+// The hot reload: put the client's five calls back, so the next copy finds them as the client has them.
+void TimeDetach()
+{
+    SkyUnhook();
+}
+
 float TimeCurrentHour()
 {
     if (g_cfg.time.enabled && g_cfg.time.localTime && !g_otherDll)
@@ -566,10 +694,17 @@ int TimeState()
 void TimeApply(const char* where)
 {
     const TimeSettings& t = g_cfg.time;
+    if (!(t.enabled && t.localTime))
+        SkyUnhook();   // computer's time turned off: the client's own calls again
     if (!t.enabled || g_otherDll)
         return;
     if (t.localTime)
+    {
         g_hour = LocalHour();
+        SkyTry();
+        if (SkyLocal())
+            return;    // the sky asks for the computer's time itself; nothing is written into the client's clock
+    }
     else if (g_hour < 0.0f)
         g_hour = fmodf(t.hour + 24.0f, 24.0f);
     if (!g_checked)
@@ -648,6 +783,8 @@ void TimeProbe()
     const float h = TimeCurrentHour();
     Log("time: %s, showing %02d:%02d ([time] hour %.2f)", g_otherDll ? "off, comfytime.dll sets it" :
         !t.enabled ? "off ([time] enabled 0), the server's time" : !g_checked ? "on, not written yet" :
+        t.localTime && SkyLocal() ? (g_sky == kSkyOther ? "following the computer's local clock (LocalTimeSky.dll points the sky)"
+                                                        : "following the computer's local clock (the sky's calls point at it)") :
         !g_usable ? "off, the addresses did not check out" : t.localTime ? "following the computer's local clock" : "on", static_cast<int>(h),
         static_cast<int>(fmodf(h * 60.0f, 60.0f)), t.hour);
 }

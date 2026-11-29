@@ -12,6 +12,7 @@
 #include "client.h"
 #include "common.h"
 #include "config.h"
+#include "timeofday.h"
 
 #include <cmath>
 #include <cstdint>
@@ -365,6 +366,8 @@ bool ClientMapName(char* out, int size)
 // so this reads the time comfytime shows as well.
 bool ClientHour(float& hour)
     {
+        if (TimeLocalHour(hour))   // computer time: the clock holds the server's, the sky and the effects follow the computer
+            return true;
         const ClientSettings& b = g_cfg.client;
         float f = 0.0f;
         if (!b.clockAddr || !SafeCopy(static_cast<uintptr_t>(b.clockAddr + Slide()), &f, 4))

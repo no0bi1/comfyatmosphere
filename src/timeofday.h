@@ -30,7 +30,11 @@ void TimePersistTick();
 // What the time does now: 0 the game's own time ([time] enabled 0), 1 ours, 2 an old comfytime.dll sets it,
 // 3 the addresses did not check out, 4 following the computer's local clock.
 int TimeState();
-void TimeProbe();                    // the probe (F12): the hour shown, and whether the addresses passed
+// Computer time points the sky's five time calls at the computer's clock (as LocalTimeSky.dll does) instead of writing
+// the client's clock. While it does, this gives the computer's hour (0..24) to the effects that read the clock.
+bool TimeLocalHour(float& hour);
+void TimeDetach();                   // the hot reload: the client's own calls back
+void TimeProbe();                  // the probe (F12): the hour shown, and whether the addresses passed
 // The hot reload: the hour shown and the address check, handed from one copy to the next.
 std::string TimeHandOver();
 void TimeTakeOver(const std::string& text);
