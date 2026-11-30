@@ -3224,6 +3224,7 @@ end);
 -- from the right, counter-clockwise. The button is made only when the DLL is loaded, as the page is.
 local MINIMAP_RADIUS = 80;
 local minimapButton = nil;
+local MinimapButtonApply;
 
 local function MinimapButtonPlace()
 	local angle = math.rad(ComfyAtmosphereDB.minimapAngle);
@@ -3260,6 +3261,20 @@ local function AddOptionsPage()
 		if not window or not window:IsShown() then
 			WindowToggle();
 		end
+	end);
+	-- A toggle for the minimap button; ComfyAtmosphereDB.minimapHidden keeps the choice.
+	local check = CreateFrame("CheckButton", "ComfyAtmosphereOptionsMinimap", panel, "OptionsCheckButtonTemplate");
+	check:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -12);
+	getglobal("ComfyAtmosphereOptionsMinimapText"):SetText("Show minimap button");
+	check:SetScript("OnShow", function()
+		this:SetChecked(not (ComfyAtmosphereDB and ComfyAtmosphereDB.minimapHidden));
+	end);
+	check:SetScript("OnClick", function()
+		if not ComfyAtmosphereDB then
+			ComfyAtmosphereDB = {};
+		end
+		ComfyAtmosphereDB.minimapHidden = not this:GetChecked() and true or nil;
+		MinimapButtonApply();
 	end);
 	if InterfaceOptions_AddCategory then
 		InterfaceOptions_AddCategory(panel);
@@ -3366,6 +3381,20 @@ local function MinimapButtonBuild()
 	b:SetScript("OnLeave", function() GameTooltip:Hide(); end);
 
 	MinimapButtonPlace();
+	MinimapButtonApply();
+end
+
+-- Shows or hides the button as ComfyAtmosphereDB.minimapHidden says.
+MinimapButtonApply = function()
+	if not minimapButton then
+		return;
+	end
+	if ComfyAtmosphereDB and ComfyAtmosphereDB.minimapHidden then
+		GameTooltip:Hide();
+		minimapButton:Hide();
+	else
+		minimapButton:Show();
+	end
 end
 
 local frame = CreateFrame("Frame");
