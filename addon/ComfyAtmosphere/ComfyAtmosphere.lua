@@ -2501,7 +2501,7 @@ local function WindowBuild()
 		dead:SetPoint("TOPLEFT", window, "TOPLEFT", 146, -34);
 		local text = getglobal("ComfyAtmosphereWindowOffWhenDeadText");
 		text:SetFontObject(GameFontNormalSmall);
-		text:SetText("Off if dead");
+		text:SetText("Off as ghost");
 		dead:SetScript("OnShow", function()
 			this:SetChecked(ComfyAtmosphereDB and ComfyAtmosphereDB.offWhenDead);
 		end);
@@ -2514,8 +2514,8 @@ local function WindowBuild()
 		end);
 		dead:SetScript("OnEnter", function()
 			GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
-			GameTooltip:SetText("Off if dead", 1, 1, 1);
-			GameTooltip:AddLine("Turns every atmosphere effect off while you are dead or a ghost, and back on when you are alive.",
+			GameTooltip:SetText("Off as ghost", 1, 1, 1);
+			GameTooltip:AddLine("Turns every atmosphere effect off only while you are a ghost, and back on when you are alive again.",
 				NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1);
 			GameTooltip:Show();
 		end);
@@ -3182,13 +3182,12 @@ end
 -- so a master the player turned off themselves is never turned on. At logout it is put back first, so the
 -- client does not save the 0 to Config.wtf.
 local deadForced = false;
-
 function ComfyAtmosphereSyncDead(logout)
 	if not HasCVar("comfyAtmosphere") then
 		return;
 	end
 	local want = not logout and ComfyAtmosphereDB and ComfyAtmosphereDB.offWhenDead
-		and (UnitIsDead("player") or UnitIsGhost("player")) and true or false;
+		and UnitIsGhost("player") and true or false;
 	if want and not deadForced then
 		if GetCVar("comfyAtmosphere") == "1" then
 			deadForced = true;
