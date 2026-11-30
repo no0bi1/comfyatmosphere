@@ -2246,7 +2246,7 @@ local WINDOW_MASTER = "comfyAtmosphere";
 -- Left out of this window: Debug View has the debug window (/atmos debug, the Debug button below).
 local WINDOW_LEFT_OUT = { comfyDebugView = true };
 local WINDOW_WIDTH = 246;
-local WINDOW_HEIGHT = 480;
+local WINDOW_HEIGHT = 504;
 local CONTENT_WIDTH = 198;
 local CHIP_HEIGHT = 20;     -- a section's word, as the ComfyUI bank's filters
 local CHIP_GAP = 0;
@@ -2492,36 +2492,42 @@ local function WindowBuild()
 		end
 	end
 
-	-- Off when dead: beside the master box. Saved in ComfyAtmosphereDB (the addon's own, not a CVar);
-	-- the sync loop does the work.
-	do
-		local dead = CreateFrame("CheckButton", "ComfyAtmosphereWindowOffWhenDead", window, "UICheckButtonTemplate");
-		dead:SetWidth(22);
-		dead:SetHeight(22);
-		dead:SetPoint("TOPLEFT", window, "TOPLEFT", 146, -34);
-		local text = getglobal("ComfyAtmosphereWindowOffWhenDeadText");
+	-- Two boxes under the master one, saved in ComfyAtmosphereDB (the addon's own, not CVars); the sync loop
+	-- does the work: Off as ghost, and Off in instances (2026-11-30, the owner).
+	local function ExtraBox(name, field, label, tip, x, y)
+		local box = CreateFrame("CheckButton", "ComfyAtmosphereWindow" .. name, window, "UICheckButtonTemplate");
+		box:SetWidth(22);
+		box:SetHeight(22);
+		box:SetPoint("TOPLEFT", window, "TOPLEFT", x, y);
+		local text = getglobal("ComfyAtmosphereWindow" .. name .. "Text");
 		text:SetFontObject(GameFontNormalSmall);
-		text:SetText("Off as ghost");
-		dead:SetScript("OnShow", function()
-			this:SetChecked(ComfyAtmosphereDB and ComfyAtmosphereDB.offWhenDead);
+		text:SetText(label);
+		box:SetScript("OnShow", function()
+			this:SetChecked(ComfyAtmosphereDB and ComfyAtmosphereDB[field]);
 		end);
-		dead:SetScript("OnClick", function()
+		box:SetScript("OnClick", function()
 			if not ComfyAtmosphereDB then
 				ComfyAtmosphereDB = {};
 			end
-			ComfyAtmosphereDB.offWhenDead = this:GetChecked() and true or false;
+			ComfyAtmosphereDB[field] = this:GetChecked() and true or false;
 			ComfyAtmosphereSyncDead();
 		end);
-		dead:SetScript("OnEnter", function()
+		box:SetScript("OnEnter", function()
 			GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
-			GameTooltip:SetText("Off as ghost", 1, 1, 1);
-			GameTooltip:AddLine("Turns every atmosphere effect off only while you are a ghost, and back on when you are alive again.",
-				NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1);
+			GameTooltip:SetText(label, 1, 1, 1);
+			GameTooltip:AddLine(tip, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1);
 			GameTooltip:Show();
 		end);
-		dead:SetScript("OnLeave", WindowTooltipHide);
-		dead:SetChecked(ComfyAtmosphereDB and ComfyAtmosphereDB.offWhenDead);
+		box:SetScript("OnLeave", WindowTooltipHide);
+		box:SetChecked(ComfyAtmosphereDB and ComfyAtmosphereDB[field]);
 	end
+	ExtraBox("OffWhenDead", "offWhenDead", "Off as ghost",
+		"Turns every atmosphere effect off only while you are a ghost, and back on when you are alive again.",
+		12, chipTop + 4);
+	ExtraBox("OffInInstances", "offInInstances", "Off in instances",
+		"Turns every atmosphere effect off inside dungeons, raids and battlegrounds, and back on when you leave.",
+		116, chipTop + 4);
+	chipTop = chipTop - 24;
 
 	-- The sections: a word each, as the ComfyUI bank's filters are (Storage.lua), flowing across and
 	-- wrapping. The chosen one has a gold ground of its own: LockHighlight draws what hovering draws.
@@ -3182,12 +3188,39 @@ end
 -- so a master the player turned off themselves is never turned on. At logout it is put back first, so the
 -- client does not save the 0 to Config.wtf.
 local deadForced = false;
+
+-- Instances: IsInInstance where the client has it (a later client), else the zone's name, which is the
+-- dungeon's, raid's or battleground's own inside one. English names; the Turtle WoW ones are listed too.
+local INSTANCE_ZONES = {};
+for _, zone in ipairs({
+	"Ragefire Chasm", "Wailing Caverns", "The Deadmines", "Shadowfang Keep", "Blackfathom Deeps",
+	"The Stockade", "Gnomeregan", "Razorfen Kraul", "Razorfen Downs", "Scarlet Monastery", "Uldaman",
+	"Zul'Farrak", "Maraudon", "The Temple of Atal'Hakkar", "Blackrock Depths", "Blackrock Spire",
+	"Dire Maul", "Scholomance", "Stratholme", "Molten Core", "Blackwing Lair", "Onyxia's Lair",
+	"Zul'Gurub", "Ruins of Ahn'Qiraj", "Ahn'Qiraj", "Temple of Ahn'Qiraj", "Naxxramas",
+	"Warsong Gulch", "Arathi Basin", "Alterac Valley",
+	"Stormwind Vault", "Hateforge Quarry", "Dragonmaw Retreat", "Lower Karazhan Halls", "Karazhan",
+	"Gilneas City", "Crescent Grove", "The Black Morass", "Emerald Sanctum", "Tower of Karazhan",
+	"Karazhan Crypt", "Stormwrought Ruins", "Glittermurk Mines", "Timbermaw Hold",
+}) do
+	INSTANCE_ZONES[zone] = true;
+end
+
+local function InInstance()
+	if IsInInstance then
+		local inside = IsInInstance();
+		return inside and inside ~= 0 and true or false;
+	end
+	return INSTANCE_ZONES[GetRealZoneText() or ""] and true or false;
+end
+
 function ComfyAtmosphereSyncDead(logout)
 	if not HasCVar("comfyAtmosphere") then
 		return;
 	end
-	local want = not logout and ComfyAtmosphereDB and ComfyAtmosphereDB.offWhenDead
-		and UnitIsGhost("player") and true or false;
+	local db = ComfyAtmosphereDB;
+	local want = not logout and db and ((db.offWhenDead and UnitIsGhost("player"))
+		or (db.offInInstances and InInstance())) and true or false;
 	if want and not deadForced then
 		if GetCVar("comfyAtmosphere") == "1" then
 			deadForced = true;
