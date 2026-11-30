@@ -3172,6 +3172,45 @@ local function MinimapButtonPlace()
 		MINIMAP_RADIUS * math.cos(angle), MINIMAP_RADIUS * math.sin(angle));
 end
 
+-- This client may lack UIDropDownMenu_CreateInfo (the 1.12 menu takes a plain table).
+local function MenuInfo()
+	if UIDropDownMenu_CreateInfo then
+		return UIDropDownMenu_CreateInfo();
+	end
+	return {};
+end
+
+-- A page in the ClassicAPI (or any Interface Options style) panel, for clients without the Video >
+-- Atmosphere page: a button that opens the settings window.
+local function AddOptionsPage()
+	local panel = CreateFrame("Frame", "ComfyAtmosphereOptionsPanel", UIParent);
+	panel.name = "ComfyAtmosphere";
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge");
+	title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16);
+	title:SetText("ComfyAtmosphere");
+	local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight");
+	text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8);
+	text:SetText("Fog, light, shadow, water and grass settings. Also /atmos.");
+	local button = CreateFrame("Button", "ComfyAtmosphereOptionsOpen", panel, "UIPanelButtonTemplate");
+	button:SetWidth(180);
+	button:SetHeight(24);
+	button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12);
+	button:SetText("Open settings");
+	button:SetScript("OnClick", function()
+		if not window or not window:IsShown() then
+			WindowToggle();
+		end
+	end);
+	if InterfaceOptions_AddCategory then
+		InterfaceOptions_AddCategory(panel);
+		return true;
+	elseif Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+		Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, panel.name));
+		return true;
+	end
+	return false;
+end
+
 local function MinimapMenuInit()
 	local entries = {
 		{ "Options", WindowToggle, window and window:IsShown() },
@@ -3181,12 +3220,12 @@ local function MinimapMenuInit()
 	};
 	-- Every row keeps the room for a tick, Probe and the title too: the client moves the text of a row
 	-- with notCheckable 27 pixels to the left, out of line with the others.
-	local info = UIDropDownMenu_CreateInfo();
+	local info = MenuInfo();
 	info.text = "Atmosphere";
 	info.isTitle = 1;
 	UIDropDownMenu_AddButton(info);
 	for _, entry in ipairs(entries) do
-		info = UIDropDownMenu_CreateInfo();
+		info = MenuInfo();
 		info.text = entry[1];
 		info.func = entry[2];
 		info.checked = entry[3] and 1 or nil;
@@ -3223,17 +3262,22 @@ local function MinimapButtonBuild()
 	border:SetHeight(53);
 	border:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0);
 
-	local menu = CreateFrame("Frame", "ComfyAtmosphereMinimapMenu", UIParent, "UIDropDownMenuTemplate");
-	UIDropDownMenu_Initialize(menu, MinimapMenuInit, "MENU");
+	local menu = nil;
+	if UIDropDownMenu_Initialize and ToggleDropDownMenu then
+		menu = CreateFrame("Frame", "ComfyAtmosphereMinimapMenu", UIParent, "UIDropDownMenuTemplate");
+		UIDropDownMenu_Initialize(menu, MinimapMenuInit, "MENU");
+	end
 
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp");
 	b:RegisterForDrag("LeftButton");
 	b:SetScript("OnClick", function()
 		GameTooltip:Hide();
-		if arg1 == "RightButton" then
+		if arg1 == "RightButton" and menu then
 			ToggleDropDownMenu(1, nil, menu, "cursor");
 		else
-			CloseDropDownMenus();
+			if CloseDropDownMenus then
+				CloseDropDownMenus();
+			end
 			WindowToggle();
 		end
 	end);
@@ -3279,7 +3323,7 @@ frame:SetScript("OnEvent", function()
 		end
 		return;
 	end
-	if not AddControls() then
+	if not AddControls() and not AddOptionsPage() then
 		DEFAULT_CHAT_FRAME:AddMessage(
 			"|cff88cc88comfyatmosphere|r: this client's options panel has no page for the settings. "
 			.. "Type /atmos to open them.");
