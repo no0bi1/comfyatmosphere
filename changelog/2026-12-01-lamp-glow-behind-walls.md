@@ -10,6 +10,9 @@
   round it, so a post, a leaf or a passing character that covers part of a lamp dims it instead of putting it out.
   The margin is 2% of the distance if that is more than 0.4. A hidden lamp keeps `[lamps] hiddenShare` (0.05) of its
   glow. The idea, not the code, is Lumenveil's.
+- **A hidden lamp loses glow only on a surface just in front of it.** Pixels whose surface lies 0.5 to 3.5 yards in
+  front of the lamp (the plank it sits behind) are cut. A character or tree far in front of a lamp, in line with it,
+  does not dim it: the fog round the lamp still shows on every side, and the depth ends the line at the character.
 - **Why 0.4.** A probe log showed a lantern 0.8 yards behind a plank with a glow of 0.25 on it, and lamps in plain
   view within 0.1 yards of the depth drawn at their pixel.
 - **A slider for it.** Lamp Wall Margin, on the Atmosphere page under the lamp controls, in hundredths of a yard

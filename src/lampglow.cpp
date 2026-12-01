@@ -112,10 +112,10 @@ float4 gVP3 : register(c75);
 // off). The client's light point sits inside its lantern or torch head, so what is seen there is at most a little
 // nearer (the probe: 0.1 yd or less for lamps in plain view, 0.8 for a lantern behind a plank). Five taps, so
 // something thinner than a lantern in front of it (a post, a leaf) dims it and does not put it out.
-// x: how much of [lamps] through the light may use. y: how much of its glow is kept, gM.w when it is hidden: a
-// little, so a wrong call dims a lamp and does not put it out. A light off screen or behind the camera gets no
-// through, but keeps its glow, its fog shows on screen. Eased over the screen's outer tenth, so a light coming
-// into view does not pop.
+// x: how much of [lamps] through the light may use. y: 1 minus how hidden it is (0 hidden, 1 seen). The glow
+// shader cuts a hidden light's glow only on pixels whose surface lies just in front of it. A light off screen or
+// behind the camera gets no through, but is never hidden (y = 1): its fog shows on screen. Eased over the screen's
+// outer tenth, so a light coming into view does not pop.
 static const float2 kLampTaps[5] = { float2(0, 0), float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) };
 float2 LightSeen(float3 p)
 {
@@ -145,7 +145,7 @@ float2 LightSeen(float3 p)
         open += saturate((seen - dist + margin + 0.25) * 4.0);
     }
     open *= 0.2;
-    return float2(on * open, lerp(1.0, lerp(gM.w, 1.0, open), on));
+    return float2(on * open, lerp(1.0, open, on));
 }
 #endif
 float4 main(float2 uv : TEXCOORD0) : COLOR
@@ -175,7 +175,14 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
             float rh = rsqrt(h2);
             float2 sn = gM.z > 0.0 ? LightSeen(p) : float2(1.0, 1.0);   // hideMargin 0: the old way
             float g  = (atan((len + gM.x * sn.x - t0) * rh) + atan(t0 * rh)) * rh;
-            sum += gCol[i].rgb * (g * w * w * sn.y);
+            // A hidden lamp loses glow only where this pixel's surface lies just in front of it (a wall or plank
+            // it sits behind): 0.5 yards in front or more, fading out by 3.5. Where the surface is far in front
+            // (a character a mile off, in line with it) or beyond the lamp, the line of sight sees the lamp's
+            // fog as it is: the depth already ends the line at the surface.
+            float behind = t0 - len;
+            float near   = saturate(behind * 2.0) * saturate(1.0 - behind * (1.0 / 3.0));
+            float keep   = 1.0 - (1.0 - sn.y) * (1.0 - gM.w) * near;
+            sum += gCol[i].rgb * (g * w * w * keep);
         }
     }
 #endif
