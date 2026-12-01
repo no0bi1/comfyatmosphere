@@ -3187,20 +3187,25 @@ end
 -- are on (the master CVar is 1) it is held at 0, even if the player sets it to 1 again. When the effects go
 -- off, and at logout, it goes back to what it was before this code first set it.
 local mapShadowsSaved = nil;
+local mapShadowsApplied = false;
 
+-- ConsoleExec, not SetCVar: the console command runs the client's handler that flips the render flag, and a 0
+-- read back from Config.wtf says nothing about the flag, so the first pass of a session always runs it.
 local function SyncMapShadows(logout)
 	local on = not logout and (not HasCVar("comfyAtmosphere") or GetCVar("comfyAtmosphere") == "1");
 	if on then
 		local now = GetCVar("mapShadows");
-		if now ~= "0" then
-			if mapShadowsSaved == nil then
+		if now ~= "0" or not mapShadowsApplied then
+			if mapShadowsSaved == nil and now ~= "0" then
 				mapShadowsSaved = now;
 			end
-			SetCVar("mapShadows", "0");
+			mapShadowsApplied = true;
+			ConsoleExec("mapShadows 0");
 		end
-	elseif mapShadowsSaved ~= nil then
-		SetCVar("mapShadows", mapShadowsSaved);
+	elseif mapShadowsApplied then
+		ConsoleExec("mapShadows " .. (mapShadowsSaved or GetCVar("mapShadows") or "0"));
 		mapShadowsSaved = nil;
+		mapShadowsApplied = false;
 	end
 end
 
@@ -3474,6 +3479,7 @@ frame:SetScript("OnEvent", function()
 			"|cff88cc88comfyatmosphere|r: this client's options panel has no page for the settings. "
 			.. "Type /atmos to open them.");
 	end
+	SyncMapShadows(false);
 	MinimapButtonBuild();
 	syncFrame:Show();
 end);
