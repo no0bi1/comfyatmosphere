@@ -651,9 +651,14 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         bool split[kTilesX * kTilesY];
     };
     static Layer glowL, surfL;
+    // The glow is added, so a tile whose lights do not fit in one draw takes them in two more (2026-12-01): the sum is the
+    // same as one draw of all of them. A light goes into one page whole, as before. The surfaces are multiplied in and
+    // cannot be split this way.
+    static Layer glowP2, glowP3;
+    Layer* const glowPages[3] = { &glowL, &glowP2, &glowP3 };
     static int  spans[kLampsMax][4];
     static bool spanned[kLampsMax];
-    for (Layer* L : { &glowL, &surfL })
+    for (Layer* L : { &glowL, &surfL, &glowP2, &glowP3 })
     {
         for (int t = 0; t < kTilesX * kTilesY; ++t)
             L->tiles[t].count = L->want[t] = 0;
@@ -682,6 +687,9 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
             L->split[t] = L->want[t] > perTile;
             splitCount += L->split[t] ? 1 : 0;
         }
+    for (Layer* P : { &glowP2, &glowP3 })
+        for (int t = 0; t < kTilesX * kTilesY; ++t)
+            P->split[t] = glowL.split[t];
     // A light goes into every tile it reaches or into none (2026-10-17, the owner: boxes of light round the same
     // candles). Left out of a full tile and drawn in the one beside it, its light ended in a straight line on the
     // tile's edge. The lights come nearest first, so where even a quarter is full the farthest go out whole. The
@@ -754,6 +762,13 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         eachIn(sp, L, [&](TileList& tl) { tl.index[tl.count++] = i; return true; });
         return true;
     };
+    // A glow light takes the first page it fits in whole.
+    auto placeGlow = [&](int i, int limit) {
+        for (Layer* P : glowPages)
+            if (placeIn(i, *P, limit))
+                return true;
+        return false;
+    };
     const int admitCap = perTile > 2 * kFadeSlots ? perTile - kFadeSlots : perTile;
     // Admission is by distance, but a light admitted last frame ranks as if 1.5 times nearer: one that only just fits must
     // not swap places with one that only just misses on every frame (they pulsed, 2026-12-01).
@@ -772,7 +787,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         const int i = admitOrder[n];
         if (!spanned[i])
             continue;
-        placedG[i] = glows[i]  && placeIn(i, glowL, admitCap);
+        placedG[i] = glows[i]  && placeGlow(i, admitCap);
         placedS[i] = shines[i] && placeIn(i, surfL, admitCap);
     }
     for (int i = 0; i < found; ++i)
@@ -797,7 +812,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         Faded& f = faded[fadeIdx[i]];
         if (glows[i] && !placedG[i])
         {
-            if (f.wg > 0.0f && placeIn(i, glowL, perTile)) placedG[i] = true;
+            if (f.wg > 0.0f && placeGlow(i, perTile)) placedG[i] = true;
             else { f.wg = 0.0f; ++overflow; }
         }
         if (shines[i] && !placedS[i])
@@ -981,6 +996,8 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
     auto drawGlow = [&]() {
         d->SetPixelShaderConstantF(dev, 4, pc + 16, 2);
         drawLayer(glowL, l.debug != 0, g_ps, col);
+        drawLayer(glowP2, false, g_ps, col);   // the lights that did not fit the first draw, added on
+        drawLayer(glowP3, false, g_ps, col);
     };
 
     // The surfaces first, as scene x (darkness + light); then the glow in the air, added. debug 1 shows the

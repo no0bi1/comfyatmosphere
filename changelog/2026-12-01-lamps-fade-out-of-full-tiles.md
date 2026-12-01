@@ -22,3 +22,18 @@ log should still show how many lights did not fit.
 - The first version faded every swap, but a lamp that only just fit still traded places with one that only just missed on
   every frame, so both pulsed. A light admitted last frame now ranks as if 1.5 times nearer when a tile is filled, so a rival
   has to be clearly nearer to take its place.
+
+## Follow-up: the glow no longer has a per-tile cap
+
+- The recording showed a lamp missing for seconds with the camera still, then fading in as soon as the camera moved a
+  little: it was one of the lights left out for full tiles (18 of 79 in the Booty Bay probe), and the fades only made the
+  swaps gentler. The glow is added (`ONE, ONE`), so a tile's lights can be split over several draws and give the same sum.
+  A tile now takes up to three draws of the glow, 32 lights each (96 in all); a light goes into the first draw it fits whole.
+- The light on surfaces is multiplied in and cannot be split that way, so it keeps the cap and the fades above.
+- Extra draws are made only in tiles that need them.
+
+## Not tested in the game
+
+Not built (no Windows toolchain); the placing code was syntax-checked on its own. After a rebuild, the F12 line
+`N left out for full tiles` should be near 0 for the glow in a crowded street, and distant lamps should hold steady
+as the camera turns.
