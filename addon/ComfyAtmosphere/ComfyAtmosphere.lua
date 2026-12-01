@@ -2268,11 +2268,17 @@ local WINDOW_SECTIONS = {
 local WINDOW_MASTER = "comfyAtmosphere";
 -- Left out of this window: Debug View has the debug window (/atmos debug, the Debug button below).
 local WINDOW_LEFT_OUT = { comfyDebugView = true };
-local WINDOW_WIDTH = 246;
-local WINDOW_HEIGHT = 530;    -- 504 until the search box (2026-12-01)
-local CONTENT_WIDTH = 198;
-local CHIP_HEIGHT = 20;     -- a section's word, as the ComfyUI bank's filters
-local CHIP_GAP = 0;
+-- Roomier and resizable (2026-12-01, the owner: "unnecessarily cramped"). The size is the window's first; the
+-- controls' width follows it (WindowLayout), and the last size is kept in ComfyAtmosphereDB.
+local WINDOW_WIDTH = 290;
+local WINDOW_HEIGHT = 600;
+local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 250, 360;
+local WINDOW_MAX_WIDTH, WINDOW_MAX_HEIGHT = 560, 1000;
+local CONTENT_MARGIN = 48;      -- the window's width less the controls'
+local CHIP_HEIGHT = 22;     -- a section's word, as the ComfyUI bank's filters
+local CHIP_GAP = 2;
+local ROW_CHECK = 32;       -- the height a box takes in a list
+local ROW_SLIDER = 58;      -- and a slider, with its name and its end values
 
 local window = nil;
 local windowControls = {};
@@ -2358,8 +2364,17 @@ end
 
 local function WindowBuild()
 	window = CreateFrame("Frame", "ComfyAtmosphereWindow", UIParent);
-	window:SetWidth(WINDOW_WIDTH);
-	window:SetHeight(WINDOW_HEIGHT);
+	local savedW = ComfyAtmosphereDB and tonumber(ComfyAtmosphereDB.windowW);
+	local savedH = ComfyAtmosphereDB and tonumber(ComfyAtmosphereDB.windowH);
+	window:SetWidth(savedW and math.min(math.max(savedW, WINDOW_MIN_WIDTH), WINDOW_MAX_WIDTH) or WINDOW_WIDTH);
+	window:SetHeight(savedH and math.min(math.max(savedH, WINDOW_MIN_HEIGHT), WINDOW_MAX_HEIGHT) or WINDOW_HEIGHT);
+	window:SetResizable(true);
+	if window.SetMinResize then
+		window:SetMinResize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+	end
+	if window.SetMaxResize then
+		window:SetMaxResize(WINDOW_MAX_WIDTH, WINDOW_MAX_HEIGHT);
+	end
 	-- At the left of the screen, so the character and the world in the middle stay in view while a value
 	-- is moved (2026-10-01).
 	window:SetPoint("LEFT", UIParent, "LEFT", 40, 0);
@@ -2472,20 +2487,20 @@ local function WindowBuild()
 			box:SetWidth(26);
 			box:SetHeight(26);
 			box:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y);
-			control.dx, control.dy, control.height = 0, 0, 30;
+			control.dx, control.dy, control.height = 0, 0, ROW_CHECK;
 			getglobal(name .. "Text"):SetText(WindowLabel(option));
 			box:SetScript("OnClick", function()
 				SetCVar(this.comfyOption.cvar, this:GetChecked() and "1" or "0");
 				WindowRefresh();
 			end);
 			control.frame = box;
-			y = y - 30;
+			y = y - ROW_CHECK;
 		else
 			local slider = CreateFrame("Slider", name, parent, "OptionsSliderTemplate");
 			slider:SetWidth(width - 16);
 			slider:SetHeight(17);
-			slider:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 8, y - 16);
-			control.dx, control.dy, control.height = 8, -16, 50;
+			slider:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 8, y - 20);
+			control.dx, control.dy, control.height = 8, -20, ROW_SLIDER;
 			slider:SetMinMaxValues(option.minval, option.maxval);
 			slider:SetValueStep(option.step);
 			local names = WINDOW_VALUE_TEXT[option.cvar];
@@ -2514,7 +2529,7 @@ local function WindowBuild()
 			end);
 			slider.comfyControl = control;
 			control.frame = slider;
-			y = y - 50;
+			y = y - ROW_SLIDER;
 		end
 		control.frame.comfyOption = option;
 		control.home, control.homeX, control.homeY = parent, x, y;
@@ -2525,11 +2540,11 @@ local function WindowBuild()
 	end
 
 	-- Atmosphere Effects, at the top, over every section.
-	local chipTop = -32;
+	-- Rows down from the title, each with a gap: the master box, the two boxes, the search, then the sections.
+	local contentWidth = window:GetWidth() - CONTENT_MARGIN;
 	for i, option in ipairs(ENTRIES) do
 		if option.cvar == WINDOW_MASTER and HasCVar(option.cvar) then
-			Add(option, i, window, 12, chipTop, CONTENT_WIDTH);
-			chipTop = chipTop - 30;
+			Add(option, i, window, 14, -42, contentWidth);
 		end
 	end
 
@@ -2564,30 +2579,28 @@ local function WindowBuild()
 	end
 	ExtraBox("OffWhenDead", "offWhenDead", "Off as ghost",
 		"Turns every atmosphere effect off only while you are a ghost, and back on when you are alive again.",
-		12, chipTop + 4);
+		18, -76);
 	ExtraBox("OffInInstances", "offInInstances", "Off in instances",
 		"Turns every atmosphere effect off inside dungeons, raids and battlegrounds, and back on when you leave.",
-		116, chipTop + 4);
-	chipTop = chipTop - 24;
+		128, -76);
 
 	-- The search box (2026-12-01, the owner): above the sections. Typing lists the controls whose name or tooltip
 	-- holds the text, from every section, in one list; clearing it goes back to the chosen section.
 	local search = CreateFrame("EditBox", "ComfyAtmosphereWindowSearch", window, "InputBoxTemplate");
-	search:SetWidth(WINDOW_WIDTH - 62);
-	search:SetHeight(20);
-	search:SetPoint("TOPLEFT", window, "TOPLEFT", 22, chipTop - 2);
+	search:SetHeight(22);
+	search:SetPoint("TOPLEFT", window, "TOPLEFT", 24, -108);
+	search:SetPoint("TOPRIGHT", window, "TOPRIGHT", -20, -108);
 	search:SetAutoFocus(false);
 	search:SetMaxLetters(40);
 	local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall");
 	hint:SetPoint("LEFT", search, "LEFT", 2, 0);
 	hint:SetText("Search settings");
 	search.hint = hint;
-	chipTop = chipTop - 26;
+	local chipTop = -140;
 
 	-- The sections: a word each, as the ComfyUI bank's filters are (Storage.lua), flowing across and
 	-- wrapping. The chosen one has a gold ground of its own: LockHighlight draws what hovering draws.
 	local chips = {};
-	local x, line = 0, 0;
 	for t = 1, count do
 		local chip = CreateFrame("Button", "ComfyAtmosphereWindowSection" .. t, window);
 		chip:SetHeight(CHIP_HEIGHT);
@@ -2595,14 +2608,7 @@ local function WindowBuild()
 		text:SetPoint("CENTER", chip, "CENTER", 0, 0);
 		text:SetText(WINDOW_SECTIONS[t][1]);
 		chip.text = text;
-		local w = text:GetStringWidth() + 10;
-		chip:SetWidth(w);
-		if x > 0 and x + w > WINDOW_WIDTH - 24 then
-			x = 0;
-			line = line + 1;
-		end
-		chip:SetPoint("TOPLEFT", window, "TOPLEFT", 12 + x, chipTop - line * (CHIP_HEIGHT + CHIP_GAP));
-		x = x + w + CHIP_GAP;
+		chip:SetWidth(text:GetStringWidth() + 14);
 		local sel = chip:CreateTexture(nil, "BACKGROUND");
 		sel:SetAllPoints(chip);
 		sel:SetTexture(1, 0.82, 0, 0.25);
@@ -2612,17 +2618,39 @@ local function WindowBuild()
 		chip.comfyTab = t;
 		chips[t] = chip;
 	end
-	panel:SetPoint("TOPLEFT", window, "TOPLEFT", 6, chipTop - (line + 1) * (CHIP_HEIGHT + CHIP_GAP) - 2);
 	-- Under the section words.
 	local upper = Divider();
-	upper:SetPoint("TOPLEFT", window, "TOPLEFT", 6, chipTop - (line + 1) * (CHIP_HEIGHT + CHIP_GAP) + 4);
-	upper:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, chipTop - (line + 1) * (CHIP_HEIGHT + CHIP_GAP) + 4);
+	-- The sections flow across and wrap to the window's width, so the panel starts under the last line. Run
+	-- again whenever the window is resized.
+	local function LayoutChips()
+		local x, line = 0, 0;
+		local room = window:GetWidth() - 28;
+		for t = 1, count do
+			local chip = chips[t];
+			local w = chip:GetWidth();
+			if x > 0 and x + w > room then
+				x = 0;
+				line = line + 1;
+			end
+			chip:ClearAllPoints();
+			chip:SetPoint("TOPLEFT", window, "TOPLEFT", 14 + x, chipTop - line * (CHIP_HEIGHT + CHIP_GAP));
+			x = x + w + CHIP_GAP;
+		end
+		local bottom = chipTop - (line + 1) * (CHIP_HEIGHT + CHIP_GAP);
+		panel:ClearAllPoints();
+		panel:SetPoint("TOPLEFT", window, "TOPLEFT", 6, bottom - 6);
+		panel:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -6, 37);
+		upper:ClearAllPoints();
+		upper:SetPoint("TOPLEFT", window, "TOPLEFT", 6, bottom + 2);
+		upper:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, bottom + 2);
+	end
+	LayoutChips();
 
 	-- A frame for each section, in the scroll frame's place while it is chosen.
 	local contents, heights = {}, {};
 	for t = 1, count do
 		local content = CreateFrame("Frame", "ComfyAtmosphereWindowContent" .. t, scroll);
-		content:SetWidth(CONTENT_WIDTH);
+		content:SetWidth(contentWidth);
 		content:Hide();
 		contents[t] = content;
 		heights[t] = -4;
@@ -2630,12 +2658,12 @@ local function WindowBuild()
 	for i, option in ipairs(ENTRIES) do
 		if option.cvar ~= WINDOW_MASTER and not WINDOW_LEFT_OUT[option.cvar] and HasCVar(option.cvar) then
 			local t = sectionOf[option.cvar] or others;
-			heights[t] = Add(option, i, contents[t], 0, heights[t], CONTENT_WIDTH);
+			heights[t] = Add(option, i, contents[t], 0, heights[t], contentWidth);
 		end
 	end
 	for t = 1, count do
 		if WINDOW_SECTIONS[t][1] == "Time" then
-			heights[t] = TimeSectionBuild(contents[t], heights[t], CONTENT_WIDTH);
+			heights[t] = TimeSectionBuild(contents[t], heights[t], contentWidth);
 		end
 	end
 	for t = 1, count do
@@ -2664,7 +2692,7 @@ local function WindowBuild()
 	-- The results: a frame of its own, with the matching controls moved into it from their sections while a
 	-- search stands (SetParent), and moved back when it is cleared.
 	local results = CreateFrame("Frame", "ComfyAtmosphereWindowResults", scroll);
-	results:SetWidth(CONTENT_WIDTH);
+	results:SetWidth(contentWidth);
 	results:Hide();
 	local searching = false;
 	local function Place(control, parent, x, y)
@@ -2732,6 +2760,47 @@ local function WindowBuild()
 			Choose(tab);
 		end);
 	end
+
+	-- Resizing (2026-12-01): the grip at the bottom right. The sections wrap again, the lists and sliders take the
+	-- new width, and the scroll range is read again. The size is kept in ComfyAtmosphereDB.
+	local function WindowLayout()
+		contentWidth = window:GetWidth() - CONTENT_MARGIN;
+		for t = 1, count do
+			contents[t]:SetWidth(contentWidth);
+		end
+		results:SetWidth(contentWidth);
+		for _, control in ipairs(windowControls) do
+			if control.option.type ~= "checkbutton" then
+				control.frame:SetWidth(contentWidth - 16);
+			end
+		end
+		LayoutChips();
+		scroll:UpdateScrollChildRect();
+	end
+	window:SetScript("OnSizeChanged", WindowLayout);
+	local grip = CreateFrame("Button", "ComfyAtmosphereWindowGrip", window);
+	grip:SetWidth(18);
+	grip:SetHeight(18);
+	grip:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -8, 8);
+	grip:SetFrameLevel(rim:GetFrameLevel() + 2);
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up");
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down");
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight");
+	grip:SetScript("OnMouseDown", function() window:StartSizing("BOTTOMRIGHT"); end);
+	grip:SetScript("OnMouseUp", function()
+		window:StopMovingOrSizing();
+		if not ComfyAtmosphereDB then
+			ComfyAtmosphereDB = {};
+		end
+		ComfyAtmosphereDB.windowW = window:GetWidth();
+		ComfyAtmosphereDB.windowH = window:GetHeight();
+	end);
+	grip:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
+		GameTooltip:SetText("Drag to resize", 1, 1, 1);
+		GameTooltip:Show();
+	end);
+	grip:SetScript("OnLeave", WindowTooltipHide);
 
 	-- The values comfyatmos.dll registered the CVars with, which are comfyatmos.ini's. GetCVarDefault is
 	-- not in every 1.12 client, so the button is only there where it is.
