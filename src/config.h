@@ -386,7 +386,10 @@ struct LampSettings
                                     // and at 0 the bowl hid it from below or from the side
     float hideMargin   = 0.4f;      // yards (2026-12-01). A light is hidden when what the camera sees at its place
                                     // on screen is nearer than it by more than this: a wall or plank in front.
-                                    // A hidden light loses its glow; one off screen gets no through. 0 = off
+                                    // Read at the light and at four points round it, and 2% of its
+                                    // distance if that is more. Off screen, a light gets no through. 0 = off
+    float hiddenShare  = 0.05f;     // 0..1: the share of its glow a hidden light keeps, so a wrong call (a lamp
+                                    // behind a post or leaves) dims it and does not put it out
     bool  sprites      = true;      // also glow around lampposts, found by their glow sprite
     float fogReach     = 2.6f;      // how far into the fog a lamp still glows: the fade (over the far half of
                                     // the fog) stretched by this. Lamp Distance, in percent

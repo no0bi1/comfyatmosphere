@@ -97,7 +97,7 @@ float4 gInv1 : register(c1);
 float4 gInv2 : register(c2);
 float4 gInv3 : register(c3);
 float4 gZ    : register(c4);        // the world viewport's MinZ, 1 / (MaxZ - MinZ), -, softness^2
-float4 gM    : register(c5);        // yards the line of sight runs on past the surface, debug stage, hide margin
+float4 gM    : register(c5);        // yards the line of sight runs on past the surface, debug stage, hide margin, hidden share
 #if NL > 0
 float4 gPos[NL] : register(c8);      // each light: camera-relative position, 1 / reach^2
 float4 gCol[NL] : register(c40);     // each light: colour x gain x density x fade
@@ -105,13 +105,18 @@ float4 gVP0 : register(c72);         // rows of the camera's view-projection (ca
 float4 gVP1 : register(c73);
 float4 gVP2 : register(c74);
 float4 gVP3 : register(c75);
-// Whether the camera can see a light (2026-12-01). The depth is read at the light's place on screen: a surface
-// nearer than the light by more than the margin (gM.z) is in front of it, a wall or plank, and the light is
-// hidden. The client's light point sits inside its lantern or torch head, so what is seen there is at most
-// a little nearer (the probe: 0.1 yd or less for lamps in plain view, 0.8 for a lantern behind a plank).
-// x: how much of [lamps] through the light may use. y: how much of its glow is kept. A hidden light keeps none: it
-// cannot light the air in front of the wall. A light off screen or behind the camera gets no through, but keeps its
-// glow, its fog shows on screen. Eased over the screen's outer tenth, so a light coming into view does not pop.
+// Whether the camera can see a light (2026-12-01), after Lumenveil's lamp visibility test (the idea, not its code).
+// The depth is read at the light's place on screen and at four points round it. A tap is blocked where what it
+// shows is nearer than the light by more than the margin: a wall or plank in front. The share of taps not blocked
+// is how open the light is. The margin is gM.z yards, or 2% of the distance if more (the depth is coarser far
+// off). The client's light point sits inside its lantern or torch head, so what is seen there is at most a little
+// nearer (the probe: 0.1 yd or less for lamps in plain view, 0.8 for a lantern behind a plank). Five taps, so
+// something thinner than a lantern in front of it (a post, a leaf) dims it and does not put it out.
+// x: how much of [lamps] through the light may use. y: how much of its glow is kept, gM.w when it is hidden: a
+// little, so a wrong call dims a lamp and does not put it out. A light off screen or behind the camera gets no
+// through, but keeps its glow, its fog shows on screen. Eased over the screen's outer tenth, so a light coming
+// into view does not pop.
+static const float2 kLampTaps[5] = { float2(0, 0), float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) };
 float2 LightSeen(float3 p)
 {
     float4 c = p.x * gVP0 + p.y * gVP1 + p.z * gVP2 + gVP3;
@@ -123,11 +128,24 @@ float2 LightSeen(float3 p)
     float  on   = saturate(min(edge.x, edge.y) * 10.0);
     if (on <= 0.0)
         return float2(0.0, 1.0);
-    float  d    = min(saturate((tex2Dlod(sDepth, float4(luv, 0, 0)).r - gZ.x) * gZ.y), 0.99999);
-    float4 wp   = ndc.x * gInv0 + ndc.y * gInv1 + d * gInv2 + gInv3;
-    float  seen = length(wp.xyz / max(wp.w, 1e-6));
-    float  open = saturate((seen - length(p) + gM.z + 0.25) * 4.0);
-    return float2(on * open, lerp(1.0, open, on));
+    float  dist   = length(p);
+    float  margin = max(gM.z, 0.02 * dist);
+    // The taps lie about 0.15 yards from the light, a few pixels out whatever the distance: 1.5 to 7.5 per mille
+    // of the screen.
+    float2 tapStep = clamp(0.075 * float2(length(float3(gVP0.x, gVP1.x, gVP2.x)), length(float3(gVP0.y, gVP1.y, gVP2.y))) / c.w,
+                        0.0015, 0.0075);
+    float open = 0.0;
+    [unroll] for (int k = 0; k < 5; ++k)
+    {
+        float2 tuv  = clamp(luv + kLampTaps[k] * tapStep, 0.001, 0.999);
+        float  d    = min(saturate((tex2Dlod(sDepth, float4(tuv, 0, 0)).r - gZ.x) * gZ.y), 0.99999);
+        float2 tn   = float2(tuv.x * 2.0 - 1.0, 1.0 - tuv.y * 2.0);
+        float4 wp   = tn.x * gInv0 + tn.y * gInv1 + d * gInv2 + gInv3;
+        float  seen = length(wp.xyz / max(wp.w, 1e-6));
+        open += saturate((seen - dist + margin + 0.25) * 4.0);
+    }
+    open *= 0.2;
+    return float2(on * open, lerp(1.0, lerp(gM.w, 1.0, open), on));
 }
 #endif
 float4 main(float2 uv : TEXCOORD0) : COLOR
@@ -788,7 +806,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
     pc[17] = (maxZ - minZ) > 1e-6f ? 1.0f / (maxZ - minZ) : 1.0f;
     pc[18] = 0.0f;
     pc[19] = l.softness * l.softness;
-    pc[20] = l.through; pc[21] = static_cast<float>(l.debug); pc[22] = l.hideMargin; pc[23] = 0.0f;
+    pc[20] = l.through; pc[21] = static_cast<float>(l.debug); pc[22] = l.hideMargin; pc[23] = l.hiddenShare;
     d->SetPixelShaderConstantF(dev, 0, pc, 6);
     d->SetPixelShaderConstantF(dev, 72, &camVP.m[0][0], 4);   // for LightSeen
 

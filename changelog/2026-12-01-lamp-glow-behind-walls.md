@@ -6,6 +6,10 @@
   If what is drawn there is nearer than the lamp by more than `[lamps] hideMargin` (0.4 yards), a wall or plank is in
   front of it and its glow is dropped. A lamp off screen or behind the camera gets none of `through`'s extra run past
   the first surface, but keeps its glow: its fog still shows on screen.
+- **Five depth reads, after Lumenveil's lamp visibility test.** The depth is read at the lamp and at four points
+  round it, so a post, a leaf or a passing character that covers part of a lamp dims it instead of putting it out.
+  The margin is 2% of the distance if that is more than 0.4. A hidden lamp keeps `[lamps] hiddenShare` (0.05) of its
+  glow. The idea, not the code, is Lumenveil's.
 - **Why 0.4.** A probe log showed a lantern 0.8 yards behind a plank with a glow of 0.25 on it, and lamps in plain
   view within 0.1 yards of the depth drawn at their pixel.
 - **A slider for it.** Lamp Wall Margin, on the Atmosphere page under the lamp controls, in hundredths of a yard
