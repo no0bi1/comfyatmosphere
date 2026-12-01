@@ -130,6 +130,7 @@ float2 LightSeen(float3 p)
         return float2(0.0, 1.0);
     float  dist   = length(p);
     float  margin = max(gM.z, 0.02 * dist);
+    float  ramp   = max(0.25, margin);
     // The taps lie about 0.15 yards from the light, a few pixels out whatever the distance: 1.5 to 7.5 per mille
     // of the screen.
     float2 tapStep = clamp(0.075 * float2(length(float3(gVP0.x, gVP1.x, gVP2.x)), length(float3(gVP0.y, gVP1.y, gVP2.y))) / c.w,
@@ -142,7 +143,10 @@ float2 LightSeen(float3 p)
         float2 tn   = float2(tuv.x * 2.0 - 1.0, 1.0 - tuv.y * 2.0);
         float4 wp   = tn.x * gInv0 + tn.y * gInv1 + d * gInv2 + gInv3;
         float  seen = length(wp.xyz / max(wp.w, 1e-6));
-        open += saturate((seen - dist + margin + 0.25) * 4.0);
+        // The ramp from blocked to open is as wide as the margin (never under 0.25 yd). A fixed 0.25 yd was a step
+        // for a far lamp, where the depth read moves by yards from frame to frame as the camera turns, and the
+        // glow flickered between full and hiddenShare (2026-12-01).
+        open += saturate((seen - dist + margin + ramp) / ramp);
     }
     open *= 0.2;
     return float2(on * open, lerp(1.0, open, on));
