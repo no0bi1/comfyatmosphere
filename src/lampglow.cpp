@@ -97,10 +97,38 @@ float4 gInv1 : register(c1);
 float4 gInv2 : register(c2);
 float4 gInv3 : register(c3);
 float4 gZ    : register(c4);        // the world viewport's MinZ, 1 / (MaxZ - MinZ), -, softness^2
-float4 gM    : register(c5);        // yards the line of sight runs on past the surface, debug stage
+float4 gM    : register(c5);        // yards the line of sight runs on past the surface, debug stage, hide margin
 #if NL > 0
 float4 gPos[NL] : register(c8);      // each light: camera-relative position, 1 / reach^2
 float4 gCol[NL] : register(c40);     // each light: colour x gain x density x fade
+float4 gVP0 : register(c72);         // rows of the camera's view-projection (camera-relative world -> clip)
+float4 gVP1 : register(c73);
+float4 gVP2 : register(c74);
+float4 gVP3 : register(c75);
+// Whether the camera can see a light (2026-12-01). The depth is read at the light's place on screen: a surface
+// nearer than the light by more than the margin (gM.z) is in front of it, a wall or plank, and the light is
+// hidden. The client's light point sits inside its lantern or torch head, so what is seen there is at most
+// a little nearer (the probe: 0.1 yd or less for lamps in plain view, 0.8 for a lantern behind a plank).
+// x: how much of [lamps] through the light may use. y: how much of its glow is kept. A hidden light keeps none: it
+// cannot light the air in front of the wall. A light off screen or behind the camera gets no through, but keeps its
+// glow, its fog shows on screen. Eased over the screen's outer tenth, so a light coming into view does not pop.
+float2 LightSeen(float3 p)
+{
+    float4 c = p.x * gVP0 + p.y * gVP1 + p.z * gVP2 + gVP3;
+    if (c.w < 0.001)
+        return float2(0.0, 1.0);
+    float2 ndc  = c.xy / c.w;
+    float2 luv  = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    float2 edge = min(luv, 1.0 - luv);
+    float  on   = saturate(min(edge.x, edge.y) * 10.0);
+    if (on <= 0.0)
+        return float2(0.0, 1.0);
+    float  d    = min(saturate((tex2Dlod(sDepth, float4(luv, 0, 0)).r - gZ.x) * gZ.y), 0.99999);
+    float4 wp   = ndc.x * gInv0 + ndc.y * gInv1 + d * gInv2 + gInv3;
+    float  seen = length(wp.xyz / max(wp.w, 1e-6));
+    float  open = saturate((seen - length(p) + gM.z + 0.25) * 4.0);
+    return float2(on * open, lerp(1.0, open, on));
+}
 #endif
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
@@ -113,7 +141,6 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float3 dir = P / max(len, 1e-4);
     if (gM.y > 1.5)
         return float4(saturate(len / 50.0).xxx, 0.0);                      // debug 2: distance read, white = 50 yd
-    len += gM.x;
     float3 sum = 0.0;
     // Unrolled: a loop indexes the arrays by comparing against every element, 32 compares a light. And
     // with no break: an early break after the last light compiled so that the first light's glow was lost,
@@ -128,8 +155,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
         [branch] if (w > 0.0)
         {
             float rh = rsqrt(h2);
-            float g  = (atan((len - t0) * rh) + atan(t0 * rh)) * rh;
-            sum += gCol[i].rgb * (g * w * w);
+            float2 sn = gM.z > 0.0 ? LightSeen(p) : float2(1.0, 1.0);   // hideMargin 0: the old way
+            float g  = (atan((len + gM.x * sn.x - t0) * rh) + atan(t0 * rh)) * rh;
+            sum += gCol[i].rgb * (g * w * w * sn.y);
         }
     }
 #endif
@@ -760,8 +788,9 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
     pc[17] = (maxZ - minZ) > 1e-6f ? 1.0f / (maxZ - minZ) : 1.0f;
     pc[18] = 0.0f;
     pc[19] = l.softness * l.softness;
-    pc[20] = l.through; pc[21] = static_cast<float>(l.debug); pc[22] = pc[23] = 0.0f;
+    pc[20] = l.through; pc[21] = static_cast<float>(l.debug); pc[22] = l.hideMargin; pc[23] = 0.0f;
     d->SetPixelShaderConstantF(dev, 0, pc, 6);
+    d->SetPixelShaderConstantF(dev, 72, &camVP.m[0][0], 4);   // for LightSeen
 
     const float half[4] = { -1.0f / td.Width, 1.0f / td.Height, 0.0f, 0.0f };
     d->SetVertexShaderConstantF(dev, 0, half, 1);

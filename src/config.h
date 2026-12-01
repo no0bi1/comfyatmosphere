@@ -384,6 +384,9 @@ struct LampSettings
     float through      = 1.5f;      // yards the glow runs on past the first surface in the line of sight.
                                     // The client's light sits inside the torch head or the brazier bowl,
                                     // and at 0 the bowl hid it from below or from the side
+    float hideMargin   = 0.4f;      // yards (2026-12-01). A light is hidden when what the camera sees at its place
+                                    // on screen is nearer than it by more than this: a wall or plank in front.
+                                    // A hidden light loses its glow; one off screen gets no through. 0 = off
     bool  sprites      = true;      // also glow around lampposts, found by their glow sprite
     float fogReach     = 2.6f;      // how far into the fog a lamp still glows: the fade (over the far half of
                                     // the fog) stretched by this. Lamp Distance, in percent

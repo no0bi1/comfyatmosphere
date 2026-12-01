@@ -441,6 +441,7 @@ void LoadSettings(const wchar_t* ini)
     s.lamps.keep         = Clamp(GetF(kLamps, L"keep",         s.lamps.keep,         ini), 0.0f, 30.0f);
     s.lamps.softness     = Clamp(GetF(kLamps, L"softness",     s.lamps.softness,     ini), 0.05f, 5.0f);
     s.lamps.through      = Clamp(GetF(kLamps, L"through",      s.lamps.through,      ini), 0.0f, 10.0f);
+    s.lamps.hideMargin   = Clamp(GetF(kLamps, L"hideMargin",   s.lamps.hideMargin,   ini), 0.0f, 5.0f);
     s.lamps.sprites      = GetB(kLamps, L"sprites", s.lamps.sprites, ini);
     s.lamps.files        = GetB(kLamps, L"files", s.lamps.files, ini);
     s.lamps.fogReach     = Clamp(GetF(kLamps, L"fogReach", s.lamps.fogReach, ini), 0.5f, 4.0f);

@@ -1,0 +1,16 @@
+# Lamps: a lantern behind a wall no longer glows on the wall
+
+## What changed
+
+- **A lamp hidden behind a surface loses its glow.** The glow shader reads the depth at each lamp's place on screen.
+  If what is drawn there is nearer than the lamp by more than `[lamps] hideMargin` (0.4 yards), a wall or plank is in
+  front of it and its glow is dropped. A lamp off screen or behind the camera gets none of `through`'s extra run past
+  the first surface, but keeps its glow: its fog still shows on screen.
+- **Why 0.4.** A probe log showed a lantern 0.8 yards behind a plank with a glow of 0.25 on it, and lamps in plain
+  view within 0.1 yards of the depth drawn at their pixel.
+- **`[lamps] hideMargin = 0`** gives the old behaviour.
+
+## Not tested in the game
+
+Written without a Windows toolchain or an HLSL compiler: the shader has not been compiled. Check `comfyatmos.log` for
+a `lampglow:` shader error, then look at the lantern behind the plank, and at a lamp in plain view.
