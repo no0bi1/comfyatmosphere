@@ -3183,6 +3183,27 @@ local function SyncUnitShadow(logout)
 	SetCVar("shadowLOD", off and "0" or GetCVarDefault("shadowLOD"));
 end
 
+-- Terrain shadows (the CVar mapShadows): the terrain's baked shadow disagrees with ours, so while the effects
+-- are on (the master CVar is 1) it is held at 0, even if the player sets it to 1 again. When the effects go
+-- off, and at logout, it goes back to what it was before this code first set it.
+local mapShadowsSaved = nil;
+
+local function SyncMapShadows(logout)
+	local on = not logout and (not HasCVar("comfyAtmosphere") or GetCVar("comfyAtmosphere") == "1");
+	if on then
+		local now = GetCVar("mapShadows");
+		if now ~= "0" then
+			if mapShadowsSaved == nil then
+				mapShadowsSaved = now;
+			end
+			SetCVar("mapShadows", "0");
+		end
+	elseif mapShadowsSaved ~= nil then
+		SetCVar("mapShadows", mapShadowsSaved);
+		mapShadowsSaved = nil;
+	end
+end
+
 -- Off if dead (2026-11-30, the owner): while the character is dead or a ghost and the box is ticked, the
 -- master CVar is set to 0, and back to 1 on revival. deadForced is true only while this code holds it off,
 -- so a master the player turned off themselves is never turned on. At logout it is put back first, so the
@@ -3248,6 +3269,7 @@ syncFrame:SetScript("OnUpdate", function()
 	end
 	syncWait = 0.5;
 	SyncUnitShadow(false);
+	SyncMapShadows(false);
 	ComfyAtmosphereSyncDead(false);
 end);
 
@@ -3441,6 +3463,7 @@ frame:SetScript("OnEvent", function()
 		syncFrame:Hide();
 		ComfyAtmosphereSyncDead(true);
 		SyncUnitShadow(true);
+		SyncMapShadows(true);
 		if HasCVar("comfyTimeSet") then
 			SetCVar("comfyTimeSet", "");
 		end
