@@ -41,6 +41,7 @@ COMFYATMOSPHERE_LANTERN_LIGHT  = "Lantern Light";
 COMFYATMOSPHERE_TORCH_LIGHT    = "Torch Light";
 COMFYATMOSPHERE_INDOOR_LAMPS   = "Indoor Lamps";
 COMFYATMOSPHERE_LAMPS_DAY      = "Lamps by Day";
+COMFYATMOSPHERE_LAMP_HIDE      = "Lamp Wall Margin";
 COMFYATMOSPHERE_SUN_SHADOWS    = "Sun Shadows";
 COMFYATMOSPHERE_SUN_SHADOW_STRENGTH = "Sun Shadow Strength";
 COMFYATMOSPHERE_SHADOWS_NIGHT  = "Night Shadows";
@@ -520,6 +521,18 @@ local ENTRIES = {
 		minval = 0,
 		maxval = 100,
 		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Hundredths of a yard: [lamps] hideMargin. 0 is off.
+		name = "COMFYATMOSPHERE_LAMP_HIDE",
+		desc = "How far behind a wall or plank a lamp may sit before its glow is dropped, in hundredths of a yard. Lower stops lamps shining through thin walls. Too low can put out a lamp you can see. 0 is off: lamps behind walls glow through them.",
+		type = "slider",
+		cvar = "comfyLampHide",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 5,
 		numberLabels = 1,
 	},
 	{
@@ -2220,7 +2233,7 @@ local WINDOW_SECTIONS = {
 	           "comfyMistReach", "comfyMistSky", "comfyMistPatches", "comfyMistLow", "comfyMistWater",
 	           "comfyMistMorning", "comfyMistLamps", "comfyMistWind", "comfyMistWindDir" } },
 	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight",
-	             "comfyIndoorLamps", "comfyLampsDay", "comfyLighthouses", "comfyLighthouseBeam", "comfyLighthouseBeacon", "comfyLighthouseLength", "comfyLighthouseDistance", "comfyLighthouseWidth", "comfyLighthouseSpread", "comfyLighthouseSpeed", "comfyLighthouseTwoBeams", "comfyLighthouseGlint", "comfyLighthouseFace", "comfyLighthouseFaceTilt", "comfyLighthouseFaceSoft", "comfyLighthouseWaterWidth" } },
+	             "comfyIndoorLamps", "comfyLampsDay", "comfyLampHide", "comfyLighthouses", "comfyLighthouseBeam", "comfyLighthouseBeacon", "comfyLighthouseLength", "comfyLighthouseDistance", "comfyLighthouseWidth", "comfyLighthouseSpread", "comfyLighthouseSpeed", "comfyLighthouseTwoBeams", "comfyLighthouseGlint", "comfyLighthouseFace", "comfyLighthouseFaceTilt", "comfyLighthouseFaceSoft", "comfyLighthouseWaterWidth" } },
 	{ "Shadows", { "comfySunShadows", "comfySunShadowsWorld", "comfySunShadowsUnits", "comfyShadowLock",
 	               "comfyShadowTilt", "comfyShadowRiseFrom", "comfyShadowHighest", "comfySunShadowStrength", "comfySunShadowsNight",
 	               "comfySunShadowsUnitStrength", "comfySunShadowsBody", "comfyShadowOnWater", "comfySunGlide", "comfyTreeShade", "comfyFoliageShadeSize", "comfyFoliageShadeEdge", "comfyFoliageSelfShade", "comfyFoliageCreatureShadow", "comfySunlight", "comfyShadeTint",

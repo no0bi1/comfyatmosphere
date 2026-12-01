@@ -8,7 +8,8 @@
   the first surface, but keeps its glow: its fog still shows on screen.
 - **Why 0.4.** A probe log showed a lantern 0.8 yards behind a plank with a glow of 0.25 on it, and lamps in plain
   view within 0.1 yards of the depth drawn at their pixel.
-- **`[lamps] hideMargin = 0`** gives the old behaviour.
+- **A slider for it.** Lamp Wall Margin, on the Atmosphere page under the lamp controls, in hundredths of a yard
+  (40 = 0.4). 0 gives the old behaviour, as `[lamps] hideMargin = 0` does.
 
 ## Not tested in the game
 

@@ -146,6 +146,7 @@ namespace
         { "lamps.lanternLight",  "Lantern Light" },
         { "lamps.torchLight",    "Torch Light" },
         { "lamps.indoors",       "Indoor Lamps" },
+        { "lamps.hideMargin",    "Lamp Wall Margin" },
         { "lamps.day",           "Lamps by Day" },
         { "sunshadows.strength", "Sun Shadow Strength" },
         { "sunshadows.night",    "Night Shadows" },

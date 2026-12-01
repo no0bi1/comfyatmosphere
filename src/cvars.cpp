@@ -100,7 +100,7 @@ namespace
                 kVolumeDistance, kVolumeDirection, kShadowsWorld, kShadowsUnits, kShadowsLock, kShadowsTilt,
                 kShadeTint, kSunTint, kLampGlow, kLampDistance, kNightDarkness, kMoonlight, kFog, kFogDensity,
                 kFogHeight, kFogBrightness, kFogSun, kFogPatches, kFogWind, kFogWindDir, kFogReach,
-                kFogSky, kFogLow, kFogWater, kFogMorning, kFogLamps, kShadowsNight, kShadowsUnitStrength, kSunGlide, kLamps, kTorchLight, kLanternLight, kIndoorLamps, kLampsDay,
+                kFogSky, kFogLow, kFogWater, kFogMorning, kFogLamps, kShadowsNight, kShadowsUnitStrength, kSunGlide, kLamps, kTorchLight, kLanternLight, kIndoorLamps, kLampsDay, kLampHide,
                 kShadowsBody, kShadowNear, kTreeShade, kWaveHeight, kWaveSize, kWater, kWaterClarity, kWaterReflect, kWaterBend, kWaterCover, kWaterWake, kWaterFoam, kWaterSwash, kWaterGlint, kWaterMoonGlint, kWaterGlintSize, kWaterEdge, kWaterEdgeWidth, kWaterBright, kWaterRippleDepth, kWaterSwashHeight, kWaterSwashLength, kWaterSwashSpeed, kDaySaturation, kNightSaturation, kColour, kWaterRippleMoving, kWaterSpread, kWaterSpreadMoving, kFoamDrawn, kFoamSize, kFoamReach, kOpenFoam, kOpenFoamAmount, kFoamEdge, kWakeFoam, kObjectFoam, kObjectFoamWidth, kLakeSwash, kLakeFoam, kLakeWaves, kRainOnWater, kLighthouses, kLighthouseBeam, kLhBeacon, kLhLength, kLhWidth, kLhSpread, kLhSpeed, kLhTwo, kLhGlint, kLhFace, kLhTilt, kLhSoft, kLhWaterWidth, kRainDarkness, kShipWake, kShipForward, kShipDepth, kShadowWater, kWetSand, kLhReach,
                 kGrass, kGrassWind, kGrassSpeed, kGrassLean, kGrassWave, kGrassWindDir, kGrassParting, kGrassRadius,
                 kHotkeys, kWaterSunset, kFogToward, kFogHorizon, kFoliageRadius, kFoliageEdge, kFoliageSlack, kFoliageUnits,
@@ -161,6 +161,7 @@ namespace
         "comfyLanternLight",
         "comfyIndoorLamps",
         "comfyLampsDay",
+        "comfyLampHide",
         "comfySunShadowsBody",
         "comfyShadowNear",
         "comfyTreeShade",
@@ -571,6 +572,7 @@ namespace
         case kLanternLight:   snprintf(out, cap, "%.0f", s.lamps.lanternLight * 100.0f); break;
         case kIndoorLamps:    snprintf(out, cap, "%.0f", s.lamps.indoors * 100.0f); break;
         case kLampsDay:       snprintf(out, cap, "%.0f", s.lamps.day); break;               // percent already
+        case kLampHide:       snprintf(out, cap, "%.0f", s.lamps.hideMargin * 100.0f); break;   // hundredths of a yard
         case kShadowsBody:    snprintf(out, cap, "%.0f", s.sunShadows.bodyShade); break;    // percent already
         case kFogReach:       snprintf(out, cap, "%.0f", s.fog.reach); break;         // yards
         case kFogSky:         snprintf(out, cap, "%.0f", s.fog.skyDistance); break;
@@ -727,6 +729,7 @@ namespace
         if (c[kLanternLight].seen)   s.lamps.lanternLight = Clamp(c[kLanternLight].value * 0.01f, 0.0f, 2.0f);
         if (c[kIndoorLamps].seen)    s.lamps.indoors = Clamp(c[kIndoorLamps].value * 0.01f, 0.0f, 1.0f);
         if (c[kLampsDay].seen)       s.lamps.day = Clamp(c[kLampsDay].value, 0.0f, 100.0f);
+        if (c[kLampHide].seen)       s.lamps.hideMargin = Clamp(c[kLampHide].value * 0.01f, 0.0f, 5.0f);
         if (c[kShadowsBody].seen)    s.sunShadows.bodyShade = Clamp(c[kShadowsBody].value, 0.0f, 100.0f);
         if (c[kFogReach].seen)       s.fog.reach      = Clamp(c[kFogReach].value, 20.0f, 5000.0f);
         if (c[kFogSky].seen)         s.fog.skyDistance = Clamp(c[kFogSky].value, 0.0f, 5000.0f);
