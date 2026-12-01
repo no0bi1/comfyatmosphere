@@ -132,6 +132,7 @@ COMFYATMOSPHERE_RAYS_SOFTEN    = "Sun Rays Softness";
 COMFYATMOSPHERE_RAYS_SMOOTH    = "Sun Rays Smoothing";
 COMFYATMOSPHERE_DEBUG_VIEW     = "Debug View";
 COMFYATMOSPHERE_NIGHT_STRENGTH = "Night Strength";
+COMFYATMOSPHERE_NIGHT_INDOORS  = "Dark Indoors";
 COMFYATMOSPHERE_NIGHT_DARKNESS = "Night Darkness";
 COMFYATMOSPHERE_RAIN_DARKNESS = "Rain Darkness";
 COMFYATMOSPHERE_MOONLIGHT      = "Moonlight Colour";
@@ -1534,6 +1535,15 @@ local ENTRIES = {
 		numberLabels = 1,
 	},
 	{
+		-- [night] indoors (2026-12-01). Off, a room is not darkened by the night, and what is seen outside it
+		-- through a door or window still is.
+		name = "COMFYATMOSPHERE_NIGHT_INDOORS",
+		desc = "Off: the room you stand in keeps its own light, and the world outside stays dark at night. On: rooms are darkened by the night too.",
+		type = "checkbutton",
+		cvar = "comfyNightIndoors",
+		dependency = { "comfyVolume", "1" },
+	},
+	{
 		-- Percent: comfyatmos.dll divides by 100 for [night] darkness. It is drawn with the lamps, from the
 		-- volumetric light's depth.
 		name = "COMFYATMOSPHERE_NIGHT_DARKNESS",
@@ -2239,7 +2249,7 @@ local WINDOW_SECTIONS = {
 	               "comfySunShadowsUnitStrength", "comfySunShadowsBody", "comfyShadowOnWater", "comfySunGlide", "comfyTreeShade", "comfyFoliageShadeSize", "comfyFoliageShadeEdge", "comfyFoliageSelfShade", "comfyFoliageCreatureShadow", "comfySunlight", "comfyShadeTint",
 	               "comfySunTint", "comfyShadowResolution", "comfyShadowSoftness", "comfyShadowEvery",
 	               "comfyShadowNear" } },
-	{ "Sky", { "comfyRays", "comfyRaysStrength", "comfyRaysSoften", "comfyRaysSmooth", "comfyNightStrength",
+	{ "Sky", { "comfyRays", "comfyRaysStrength", "comfyRaysSoften", "comfyRaysSmooth", "comfyNightStrength", "comfyNightIndoors",
 	           "comfyNightDarkness", "comfyRainDarkness", "comfyMoonlight" } },
 	{ "Clouds", { "comfyClouds", "comfyCloudCover", "comfyCloudSoftness", "comfyCloudPuffiness", "comfyCloudScale",
 	              "comfyCloudLayerSoftness", "comfyCloudReshape", "comfyCloudSpeed", "comfyCloudTransition",
@@ -2259,7 +2269,7 @@ local WINDOW_MASTER = "comfyAtmosphere";
 -- Left out of this window: Debug View has the debug window (/atmos debug, the Debug button below).
 local WINDOW_LEFT_OUT = { comfyDebugView = true };
 local WINDOW_WIDTH = 246;
-local WINDOW_HEIGHT = 504;
+local WINDOW_HEIGHT = 530;    -- 504 until the search box (2026-12-01)
 local CONTENT_WIDTH = 198;
 local CHIP_HEIGHT = 20;     -- a section's word, as the ComfyUI bank's filters
 local CHIP_GAP = 0;
@@ -2324,6 +2334,9 @@ local function WindowTooltip()
 	end
 	if option.warning then
 		GameTooltip:AddLine(option.warning, RED_FONT_COLOR.r, RED_FONT_COLOR.g, RED_FONT_COLOR.b, 1);
+	end
+	if option.type ~= "checkbutton" and GetCVarDefault then
+		GameTooltip:AddLine("Right-click to reset to the default.", 0.6, 0.6, 0.6, 1);
 	end
 	GameTooltip:Show();
 end
@@ -2459,6 +2472,7 @@ local function WindowBuild()
 			box:SetWidth(26);
 			box:SetHeight(26);
 			box:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y);
+			control.dx, control.dy, control.height = 0, 0, 30;
 			getglobal(name .. "Text"):SetText(WindowLabel(option));
 			box:SetScript("OnClick", function()
 				SetCVar(this.comfyOption.cvar, this:GetChecked() and "1" or "0");
@@ -2471,6 +2485,7 @@ local function WindowBuild()
 			slider:SetWidth(width - 16);
 			slider:SetHeight(17);
 			slider:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 8, y - 16);
+			control.dx, control.dy, control.height = 8, -16, 50;
 			slider:SetMinMaxValues(option.minval, option.maxval);
 			slider:SetValueStep(option.step);
 			local names = WINDOW_VALUE_TEXT[option.cvar];
@@ -2485,11 +2500,24 @@ local function WindowBuild()
 				SetCVar(o.cvar, tostring(value));
 				WindowSliderText(this.comfyControl);
 			end);
+			-- Right-click puts the value back to the default (2026-12-01, the owner): the ini's, as the Defaults
+			-- button does, for this one slider.
+			slider:SetScript("OnMouseDown", function()
+				if arg1 == "RightButton" and GetCVarDefault then
+					local o = this.comfyOption;
+					local ok, value = pcall(GetCVarDefault, o.cvar);
+					if ok and value then
+						SetCVar(o.cvar, value);
+						WindowRefresh();
+					end
+				end
+			end);
 			slider.comfyControl = control;
 			control.frame = slider;
 			y = y - 50;
 		end
 		control.frame.comfyOption = option;
+		control.home, control.homeX, control.homeY = parent, x, y;
 		control.frame:SetScript("OnEnter", WindowTooltip);
 		control.frame:SetScript("OnLeave", WindowTooltipHide);
 		table.insert(windowControls, control);
@@ -2541,6 +2569,20 @@ local function WindowBuild()
 		"Turns every atmosphere effect off inside dungeons, raids and battlegrounds, and back on when you leave.",
 		116, chipTop + 4);
 	chipTop = chipTop - 24;
+
+	-- The search box (2026-12-01, the owner): above the sections. Typing lists the controls whose name or tooltip
+	-- holds the text, from every section, in one list; clearing it goes back to the chosen section.
+	local search = CreateFrame("EditBox", "ComfyAtmosphereWindowSearch", window, "InputBoxTemplate");
+	search:SetWidth(WINDOW_WIDTH - 62);
+	search:SetHeight(20);
+	search:SetPoint("TOPLEFT", window, "TOPLEFT", 22, chipTop - 2);
+	search:SetAutoFocus(false);
+	search:SetMaxLetters(40);
+	local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall");
+	hint:SetPoint("LEFT", search, "LEFT", 2, 0);
+	hint:SetText("Search settings");
+	search.hint = hint;
+	chipTop = chipTop - 26;
 
 	-- The sections: a word each, as the ComfyUI bank's filters are (Storage.lua), flowing across and
 	-- wrapping. The chosen one has a gold ground of its own: LockHighlight draws what hovering draws.
@@ -2617,10 +2659,79 @@ local function WindowBuild()
 		getglobal(scroll:GetName() .. "ScrollBar"):SetValue(0);
 		window.comfyTab = t;
 	end
-	for t = 1, count do
-		chips[t]:SetScript("OnClick", function() Choose(this.comfyTab); end);
-	end
 	Choose(window.comfyTab or 1);
+
+	-- The results: a frame of its own, with the matching controls moved into it from their sections while a
+	-- search stands (SetParent), and moved back when it is cleared.
+	local results = CreateFrame("Frame", "ComfyAtmosphereWindowResults", scroll);
+	results:SetWidth(CONTENT_WIDTH);
+	results:Hide();
+	local searching = false;
+	local function Place(control, parent, x, y)
+		local f = control.frame;
+		f:SetParent(parent);
+		f:ClearAllPoints();
+		f:SetPoint("TOPLEFT", parent, "TOPLEFT", x + control.dx, y + control.dy);
+		f:SetFrameLevel(parent:GetFrameLevel() + 1);
+	end
+	local function SearchApply()
+		local text = string.lower(search:GetText() or "");
+		search.hint:SetText(search:GetText() == "" and "Search settings" or "");
+		if text == "" then
+			if searching then
+				searching = false;
+				for _, control in ipairs(windowControls) do
+					Place(control, control.home, control.homeX, control.homeY);
+				end
+				results:Hide();
+				Choose(window.comfyTab or 1);
+			end
+			return;
+		end
+		searching = true;
+		for k = 1, count do
+			contents[k]:Hide();
+			chips[k].sel:Hide();
+			chips[k].text:SetTextColor(0.7, 0.7, 0.7);
+		end
+		local y = -4;
+		for _, control in ipairs(windowControls) do
+			local option = control.option;
+			local hay = string.lower(WindowLabel(option) .. " " .. (option.desc or ""));
+			if string.find(hay, text, 1, true) then
+				Place(control, results, 0, y);
+				control.frame:Show();
+				y = y - control.height;
+			else
+				-- Back in its section's frame, which is hidden, so it is not seen.
+				Place(control, control.home, control.homeX, control.homeY);
+			end
+		end
+		results:SetHeight(-y + 8);
+		results:Show();
+		scroll:SetScrollChild(results);
+		scroll:UpdateScrollChildRect();
+		getglobal(scroll:GetName() .. "ScrollBar"):SetValue(0);
+	end
+	search:SetScript("OnTextChanged", SearchApply);
+	search:SetScript("OnEscapePressed", function()
+		if this:GetText() ~= "" then
+			this:SetText("");
+		end
+		this:ClearFocus();
+	end);
+	search:SetScript("OnEnterPressed", function() this:ClearFocus(); end);
+	-- Choosing a section ends a search.
+	for t = 1, count do
+		chips[t]:SetScript("OnClick", function()
+			local tab = this.comfyTab;
+			if searching then
+				search:SetText("");
+				SearchApply();
+			end
+			Choose(tab);
+		end);
+	end
 
 	-- The values comfyatmos.dll registered the CVars with, which are comfyatmos.ini's. GetCVarDefault is
 	-- not in every 1.12 client, so the button is only there where it is.
