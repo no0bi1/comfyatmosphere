@@ -4222,3 +4222,11 @@ to Booty Bay. Three causes, found in this order.
 
 Tried on the way and left out: Leaves off, Shadow Softness 2 and `modelGap` 0.6 changed nothing. Not measured yet: the
 frame time while a ship sails near, and whether the hull, now a model while it moves, takes the foam round objects.
+
+**Night Darkness in a room (2026-12-01, the owner: walking into a lit room brightened the whole world outside it).**
+Night Darkness is one factor on the whole frame, and inside a building it was eased to 1 (`[night] indoors 0`), so the
+street seen through the door lost its night too (Booty Bay's bank, filmed). It now stays on. `MapIndoors` gives the
+room's box (centre, half sizes, yaw) when asked; the surface shader rebuilds each pixel's world position, and a pixel
+inside that box (a yard of fade outside it) is left undarkened, by the amount the usual half-second ease has reached.
+The sky keeps its darkness. Not built or run here (no Windows toolchain): the shader and the box test are unchecked.
+`/atmos probe` logs "room exempt" and the box's half sizes; a wrong box shows as the room lit in a block.

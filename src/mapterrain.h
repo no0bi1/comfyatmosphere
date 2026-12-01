@@ -73,8 +73,10 @@ unsigned MapLightCount();
 void MapObjectsLog(const float at[3], float radius);
 // Whether a point stands in one of the indoor groups (rooms, cellars) of a building from the files: the group of
 // the floor under it decides. why, if given, gets the step that decided, for the stats panel: the building's
-// file, the room, the ceiling's height.
-bool MapIndoors(const float p[3], char* why = nullptr, size_t whySize = 0);
+// file, the room, the ceiling's height. room, if given and the answer is true, gets the room's box (2026-12-01), 10 floats:
+// its middle in the world (3), its half sizes (3, a little padded), and the turn that takes a world offset to the room's
+// own x and y: x = dx * r[0] + dy * r[1], y = dx * r[2] + dy * r[3]. Its z is the world's.
+bool MapIndoors(const float p[3], char* why = nullptr, size_t whySize = 0, float* room = nullptr);
 // The highest floor of a building from the files at (x, y) that is not above `below`: for the fog's ground
 // under the terrain (Ironforge, the Undercity, a mine). False where no building has one.
 bool MapFloorHeight(float x, float y, float below, float& z);

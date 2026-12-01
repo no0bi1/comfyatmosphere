@@ -2001,7 +2001,7 @@ void MapObjectsLog(const float at[3], float radius)
     Log("map terrain: %d of %d game objects within %.0f yards", shown, n, radius);
 }
 
-bool MapIndoors(const float p[3], char* why, size_t whySize)
+bool MapIndoors(const float p[3], char* why, size_t whySize, float* roomBox)
 {
     // The group under your feet decides (2026-10-20), as the client's own indoor test does. Before, any room
     // whose box held you counted when one of its triangles lay 1.5 to 40 yards over you: in the Undercity's
@@ -2099,6 +2099,18 @@ bool MapIndoors(const float p[3], char* why, size_t whySize)
                 over = z;
         }
         in = over > 0.0f;
+        if (in && roomBox && static_cast<size_t>(room) * 6 + 5 < on->m->indoor.size())
+        {
+            const float* b = &on->m->indoor[static_cast<size_t>(room) * 6];
+            const float mid[3] = { 0.5f * (b[0] + b[3]), 0.5f * (b[1] + b[4]), 0.5f * (b[2] + b[5]) };
+            for (int i = 0; i < 3; ++i)
+            {
+                roomBox[i] = on->p->pos[i] + mid[0] * on->p->rot[0][i] + mid[1] * on->p->rot[1][i] + mid[2] * on->p->rot[2][i];
+                roomBox[3 + i] = 0.5f * (b[3 + i] - b[i]) + 0.5f;
+            }
+            roomBox[6] = on->p->rot[0][0]; roomBox[7] = on->p->rot[0][1];
+            roomBox[8] = on->p->rot[1][0]; roomBox[9] = on->p->rot[1][1];
+        }
         if (in)
             said(*on, "room %d, ceiling %.1f yd up", room, over);
         else
