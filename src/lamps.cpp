@@ -1381,6 +1381,28 @@ namespace
     }
 
     std::vector<LampLight> g_gathered;
+
+    // The stabiliser (2026-12-01): which lights the glow draws, and how strongly, now has a memory. Until then every
+    // frame took the nearest lights afresh and dropped a light the moment it left the view, so turning the camera
+    // swapped distant lamps in and out and they flickered. After Luxvelum's local-light stabiliser (the idea: a held
+    // light keeps its place unless a rival is clearly better, and every change is a fade).
+    //  - A light held last frame ranks as if kStickyRank times nearer, so a rival has to beat it clearly.
+    //  - A light fades in and out over kStabFade seconds, also when it leaves the view or the list.
+    struct HeldLamp
+    {
+        float     abs[3];       // where it is, world
+        LampLight light;        // as last gathered (camera-relative position is recomputed)
+        float     weight;       // 0..1, eased toward its target
+        bool      listed;       // gathered this frame
+        bool      held;         // was drawn last frame
+    };
+    constexpr float  kStickyRank  = 0.67f;   // a held light's distance counts this much
+    constexpr float  kStabFade    = 0.4f;    // seconds to fade in or out
+    constexpr float  kStabSame    = 1.0f;    // yards: the nearest held light within this is the same light
+    constexpr double kStabReset   = 1.0;     // seconds without a call: forget everything, lights appear at once
+    std::vector<HeldLamp> g_held;
+    double g_heldTime = 0.0;
+    std::vector<size_t>   g_order;
 }
 
 // A light from the files is a fire when the word it was taken by names one (mapwmo.cpp), or it was taken by
@@ -1463,11 +1485,80 @@ int LampsGather(const float cam[3], const D3DMATRIX& viewProj, LampLight* out, i
         l.fire  = t.kind == 0;   // the client's own lights are torches and braziers; its glow sprites, lampposts
         g_gathered.push_back(l);
     }
-    const int n = (std::min)(max, static_cast<int>(g_gathered.size()));
-    std::partial_sort(g_gathered.begin(), g_gathered.begin() + n, g_gathered.end(),
-                      [](const LampLight& a, const LampLight& b) { return a.dist < b.dist; });
+    // The stabiliser. Match this frame's lights to the held ones (the nearest within kStabSame yards).
+    const double dtRaw = now - g_heldTime;
+    const bool   fresh = g_heldTime <= 0.0 || dtRaw > kStabReset || dtRaw < 0.0;
+    const float  dt    = fresh ? 0.0f : static_cast<float>((std::min)(dtRaw, 0.25));
+    g_heldTime = now;
+    if (fresh)
+        g_held.clear();
+    for (HeldLamp& h : g_held)
+        h.listed = false;
+    for (const LampLight& l : g_gathered)
+    {
+        const float a[3] = { l.pos[0] + cam[0], l.pos[1] + cam[1], l.pos[2] + cam[2] };
+        HeldLamp* best = nullptr;
+        float bestD = kStabSame;
+        for (HeldLamp& h : g_held)
+        {
+            if (h.listed)
+                continue;
+            const float d[3] = { h.abs[0] - a[0], h.abs[1] - a[1], h.abs[2] - a[2] };
+            const float len = Len3(d);
+            if (len < bestD) { bestD = len; best = &h; }
+        }
+        if (!best)
+        {
+            // New: at once after a reset (the first frame, a map change), otherwise it fades in.
+            HeldLamp h = {};
+            h.weight = fresh ? 1.0f : 0.0f;
+            g_held.push_back(h);
+            best = &g_held.back();
+        }
+        for (int i = 0; i < 3; ++i)
+            best->abs[i] = a[i];
+        best->light  = l;
+        best->listed = true;
+    }
+    // A held light that was not gathered (out of view, out of reach) keeps being drawn while it fades out: its
+    // position is read again against this frame's camera, and its colour is the last one it had.
+    for (HeldLamp& h : g_held)
+    {
+        if (h.listed)
+            continue;
+        for (int i = 0; i < 3; ++i)
+            h.light.pos[i] = h.abs[i] - cam[i];
+        h.light.dist = Len3(h.light.pos);
+    }
+    // Rank: a held light counts as nearer. Then the first `max` are drawn.
+    g_order.clear();
+    for (size_t i = 0; i < g_held.size(); ++i)
+        if (g_held[i].listed || g_held[i].weight > 0.0f)
+            g_order.push_back(i);
+    auto rank = [&](size_t i) { return g_held[i].light.dist * (g_held[i].held ? kStickyRank : 1.0f); };
+    const int n = (std::min)(max, static_cast<int>(g_order.size()));
+    std::partial_sort(g_order.begin(), g_order.begin() + n, g_order.end(),
+                      [&](size_t a, size_t b) { return rank(a) < rank(b); });
+    for (HeldLamp& h : g_held)
+        h.held = false;
+    const float step = dt / kStabFade;
     for (int i = 0; i < n; ++i)
-        out[i] = g_gathered[i];
+    {
+        HeldLamp& h = g_held[g_order[i]];
+        // A drawn light is on its way up if it is gathered now, down if it is only a fading memory.
+        h.weight = h.listed ? (std::min)(1.0f, h.weight + step) : (std::max)(0.0f, h.weight - step);
+        h.held   = h.weight > 0.0f;
+        const float s = h.weight * h.weight * (3.0f - 2.0f * h.weight);   // smoothstep: no jump at either end
+        out[i] = h.light;
+        for (int c = 0; c < 3; ++c)
+            out[i].colour[c] *= s;
+    }
+    // Lights pushed past `max` fade out unseen; a light gone and faded is forgotten.
+    for (int i = n; i < static_cast<int>(g_order.size()); ++i)
+        g_held[g_order[i]].weight = 0.0f;
+    g_held.erase(std::remove_if(g_held.begin(), g_held.end(),
+                                [](const HeldLamp& h) { return !h.listed && h.weight <= 0.0f; }),
+                 g_held.end());
     return n;
 }
 
@@ -1510,4 +1601,6 @@ void LampsReset()
     g_merged = false;
     g_sightings.clear();
     g_tracked.clear();
+    g_held.clear();
+    g_heldTime = 0.0;
 }
