@@ -16,3 +16,9 @@
 Written without a Windows toolchain: not built. The new block was syntax-checked on its own with stub types. Turn the camera
 across a crowded street at night: distant lamps should fade, not blink. `lampglow: ... left out for full tiles` in the F12
 log should still show how many lights did not fit.
+
+## Follow-up: lamps pulsed instead of blinking
+
+- The first version faded every swap, but a lamp that only just fit still traded places with one that only just missed on
+  every frame, so both pulsed. A light admitted last frame now ranks as if 1.5 times nearer when a tile is filled, so a rival
+  has to be clearly nearer to take its place.

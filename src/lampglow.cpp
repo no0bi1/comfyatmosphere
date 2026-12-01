@@ -693,7 +693,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
     // light held and admitted again eases back up. Each light is known by where it is in the world.
     constexpr int   kFadeSlots = 4;      // places in a tile kept for lights fading out
     constexpr float kLampFade  = 0.35f;  // seconds to fade out or back in
-    struct Faded { float abs[3]; float wg, ws; bool seen; };
+    struct Faded { float abs[3]; float wg, ws; bool seen, admG, admS; };
     static std::vector<Faded> faded;
     static double fadeTime = 0.0;
     const double fadeNow = Now();
@@ -720,7 +720,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         }
         if (fadeIdx[i] < 0)
         {
-            Faded f = { { a[0], a[1], a[2] }, -1.0f, -1.0f, false };   // -1: not set yet, taken from the placing below
+            Faded f = { { a[0], a[1], a[2] }, -1.0f, -1.0f, false, false, false };   // -1: not set yet, taken from the placing below
             faded.push_back(f);
             fadeIdx[i] = static_cast<int>(faded.size()) - 1;
         }
@@ -755,13 +755,30 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         return true;
     };
     const int admitCap = perTile > 2 * kFadeSlots ? perTile - kFadeSlots : perTile;
+    // Admission is by distance, but a light admitted last frame ranks as if 1.5 times nearer: one that only just fits must
+    // not swap places with one that only just misses on every frame (they pulsed, 2026-12-01).
+    static int admitOrder[kLampsMax];
     for (int i = 0; i < found; ++i)
-    {
+        admitOrder[i] = i;
+    auto admitKey = [&](int i) {
+        const Faded& f = faded[fadeIdx[i]];
+        return lights[i].dist * ((glows[i] && f.admG) || (shines[i] && f.admS) ? 0.67f : 1.0f);
+    };
+    std::stable_sort(admitOrder, admitOrder + found, [&](int a, int b) { return admitKey(a) < admitKey(b); });
+    for (int i = 0; i < found; ++i)
         placedG[i] = placedS[i] = false;
+    for (int n = 0; n < found; ++n)
+    {
+        const int i = admitOrder[n];
         if (!spanned[i])
             continue;
         placedG[i] = glows[i]  && placeIn(i, glowL, admitCap);
         placedS[i] = shines[i] && placeIn(i, surfL, admitCap);
+    }
+    for (int i = 0; i < found; ++i)
+    {
+        faded[fadeIdx[i]].admG = placedG[i];
+        faded[fadeIdx[i]].admS = placedS[i];
     }
     // The weights: up while admitted, down while not. A light seen for the first time starts at what it is now.
     for (int i = 0; i < found; ++i)
