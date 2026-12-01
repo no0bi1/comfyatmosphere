@@ -68,6 +68,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 namespace
 {
@@ -685,40 +686,120 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
     // candles). Left out of a full tile and drawn in the one beside it, its light ended in a straight line on the
     // tile's edge. The lights come nearest first, so where even a quarter is full the farthest go out whole. The
     // count is of lights left out. In a split tile a light takes the quarters its reach shows in.
+    // A light that loses its tile slot fades out instead of vanishing (2026-12-01, the owner: distant lamps flickered as
+    // the camera turned: 18 of 79 lights in view were left out of full tiles, and which 18 changed from frame to frame).
+    // New lights are admitted into all but kFadeSlots of a tile, nearest first as before. A light that was held and is
+    // no longer admitted keeps a place in those last slots for kLampFade seconds, its colour eased down, then goes. A
+    // light held and admitted again eases back up. Each light is known by where it is in the world.
+    constexpr int   kFadeSlots = 4;      // places in a tile kept for lights fading out
+    constexpr float kLampFade  = 0.35f;  // seconds to fade out or back in
+    struct Faded { float abs[3]; float wg, ws; bool seen; };
+    static std::vector<Faded> faded;
+    static double fadeTime = 0.0;
+    const double fadeNow = Now();
+    const bool   fadeFresh = fadeTime <= 0.0 || fadeNow - fadeTime > 1.0 || fadeNow < fadeTime;
+    const float  fadeStep = fadeFresh ? 1.0f : static_cast<float>((std::min)(fadeNow - fadeTime, 0.25)) / kLampFade;
+    fadeTime = fadeNow;
+    if (fadeFresh)
+        faded.clear();
+    for (Faded& f : faded)
+        f.seen = false;
+    static int fadeIdx[kLampsMax];
+    for (int i = 0; i < found; ++i)
+    {
+        fadeIdx[i] = -1;
+        const float a[3] = { lights[i].pos[0] + cam[0], lights[i].pos[1] + cam[1], lights[i].pos[2] + cam[2] };
+        float bestD = 1.0f;
+        for (size_t k = 0; k < faded.size(); ++k)
+        {
+            if (faded[k].seen)
+                continue;
+            const float dx = faded[k].abs[0] - a[0], dy = faded[k].abs[1] - a[1], dz = faded[k].abs[2] - a[2];
+            const float d = sqrtf(dx * dx + dy * dy + dz * dz);
+            if (d < bestD) { bestD = d; fadeIdx[i] = static_cast<int>(k); }
+        }
+        if (fadeIdx[i] < 0)
+        {
+            Faded f = { { a[0], a[1], a[2] }, -1.0f, -1.0f, false };   // -1: not set yet, taken from the placing below
+            faded.push_back(f);
+            fadeIdx[i] = static_cast<int>(faded.size()) - 1;
+        }
+        faded[fadeIdx[i]].seen = true;
+        for (int c = 0; c < 3; ++c)
+            faded[fadeIdx[i]].abs[c] = a[c];
+    }
+    static bool placedG[kLampsMax], placedS[kLampsMax];
+    auto eachIn = [&](const int* sp, Layer& L, auto&& fn) {
+        for (int ty = sp[2] / 2; ty <= sp[3] / 2; ++ty)
+            for (int tx = sp[0] / 2; tx <= sp[1] / 2; ++tx)
+            {
+                const int t = ty * kTilesX + tx;
+                if (!L.split[t])
+                {
+                    if (!fn(L.tiles[t]))
+                        return false;
+                    continue;
+                }
+                for (int fy = (std::max)(sp[2], ty * 2); fy <= (std::min)(sp[3], ty * 2 + 1); ++fy)
+                    for (int fx = (std::max)(sp[0], tx * 2); fx <= (std::min)(sp[1], tx * 2 + 1); ++fx)
+                        if (!fn(L.fine[fy * kFineX + fx]))
+                            return false;
+            }
+        return true;
+    };
+    auto placeIn = [&](int i, Layer& L, int limit) {
+        const int* sp = spans[i];
+        if (!eachIn(sp, L, [&](TileList& tl) { return tl.count < limit; }))
+            return false;
+        eachIn(sp, L, [&](TileList& tl) { tl.index[tl.count++] = i; return true; });
+        return true;
+    };
+    const int admitCap = perTile > 2 * kFadeSlots ? perTile - kFadeSlots : perTile;
+    for (int i = 0; i < found; ++i)
+    {
+        placedG[i] = placedS[i] = false;
+        if (!spanned[i])
+            continue;
+        placedG[i] = glows[i]  && placeIn(i, glowL, admitCap);
+        placedS[i] = shines[i] && placeIn(i, surfL, admitCap);
+    }
+    // The weights: up while admitted, down while not. A light seen for the first time starts at what it is now.
+    for (int i = 0; i < found; ++i)
+    {
+        Faded& f = faded[fadeIdx[i]];
+        if (f.wg < 0.0f) f.wg = placedG[i] ? 1.0f : 0.0f;
+        else f.wg = placedG[i] ? (std::min)(1.0f, f.wg + fadeStep) : (std::max)(0.0f, f.wg - fadeStep);
+        if (f.ws < 0.0f) f.ws = placedS[i] ? 1.0f : 0.0f;
+        else f.ws = placedS[i] ? (std::min)(1.0f, f.ws + fadeStep) : (std::max)(0.0f, f.ws - fadeStep);
+    }
+    // Lights on their way out take the places kept for them; with none left they go at once.
     for (int i = 0; i < found; ++i)
     {
         if (!spanned[i])
             continue;
-        const int* sp = spans[i];
-        auto each = [&](Layer& L, auto&& fn) {
-            for (int ty = sp[2] / 2; ty <= sp[3] / 2; ++ty)
-                for (int tx = sp[0] / 2; tx <= sp[1] / 2; ++tx)
-                {
-                    const int t = ty * kTilesX + tx;
-                    if (!L.split[t])
-                    {
-                        if (!fn(L.tiles[t]))
-                            return false;
-                        continue;
-                    }
-                    for (int fy = (std::max)(sp[2], ty * 2); fy <= (std::min)(sp[3], ty * 2 + 1); ++fy)
-                        for (int fx = (std::max)(sp[0], tx * 2); fx <= (std::min)(sp[1], tx * 2 + 1); ++fx)
-                            if (!fn(L.fine[fy * kFineX + fx]))
-                                return false;
-                }
-            return true;
-        };
-        auto place = [&](Layer& L) {
-            if (!each(L, [&](TileList& tl) { return tl.count < perTile; }))
-                return false;
-            each(L, [&](TileList& tl) { tl.index[tl.count++] = i; return true; });
-            return true;
-        };
-        if (glows[i] && !place(glowL))
-            ++overflow;
-        if (shines[i] && !place(surfL))
-            ++overflow;
+        Faded& f = faded[fadeIdx[i]];
+        if (glows[i] && !placedG[i])
+        {
+            if (f.wg > 0.0f && placeIn(i, glowL, perTile)) placedG[i] = true;
+            else { f.wg = 0.0f; ++overflow; }
+        }
+        if (shines[i] && !placedS[i])
+        {
+            if (f.ws > 0.0f && placeIn(i, surfL, perTile)) placedS[i] = true;
+            else { f.ws = 0.0f; ++overflow; }
+        }
     }
+    for (int i = 0; i < found; ++i)
+    {
+        const Faded& f = faded[fadeIdx[i]];
+        const float sg = f.wg * f.wg * (3.0f - 2.0f * f.wg), ss = f.ws * f.ws * (3.0f - 2.0f * f.ws);
+        for (int c = 0; c < 3; ++c)
+        {
+            col[i * 4 + c]  *= sg;
+            scol[i * 4 + c] *= ss;
+        }
+    }
+    faded.erase(std::remove_if(faded.begin(), faded.end(), [](const Faded& f) { return !f.seen; }), faded.end());
     int fullest = 0;
     for (const Layer* L : { &glowL, &surfL })
     {
