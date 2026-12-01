@@ -2578,8 +2578,13 @@ namespace
             Log("water: texture %p, 256x256 A4R4G4B4: %u of 65536 texels as the rain splash's: %s", t, match,
                 same ? "the splash, left out under the water" : "not the splash");
         }
-        if (g_splashTex.size() < 256)
-            g_splashTex[t] = same;
+        // Full: start again rather than stop remembering (2026-12-01). With a cap that refused new entries, every
+        // texture past the 256th was locked, compared texel by texel and logged on every draw of every frame: the
+        // frame rate dropped by a fifth at a random point of a session and stayed down until a restart (68,328
+        // such checks of 58 textures in one log).
+        if (g_splashTex.size() >= 4096)
+            g_splashTex.clear();
+        g_splashTex[t] = same;
         return same;
     }
 
@@ -2650,8 +2655,10 @@ namespace
                 t->lpVtbl->UnlockRect(t, 0);
             }
         }
-        if (g_mistTex.size() < 256)
-            g_mistTex[t] = same;
+        // Full: start again rather than stop remembering, as for the splash (2026-12-01).
+        if (g_mistTex.size() >= 4096)
+            g_mistTex.clear();
+        g_mistTex[t] = same;
         if (same)
             Log("sky: texture %p is the rain mist (SnowMist01.blp): left out in every frame", t);
         return same;

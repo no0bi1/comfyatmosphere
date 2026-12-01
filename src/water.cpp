@@ -5242,8 +5242,11 @@ bool WaterTextureIsWater(IDirect3DDevice9* dev)
     }
     else
         Log("water: a building's liquid, texture %p: its colour could not be read, left to the game", base);
-    if (g_liquidTex.size() < 512)
-        g_liquidTex[base] = water;
+    // Full: start again rather than stop remembering (2026-12-01). A cap that refused new entries read and logged
+    // every texture past the 512th on each of its draws, every frame, until a restart.
+    if (g_liquidTex.size() >= 4096)
+        g_liquidTex.clear();
+    g_liquidTex[base] = water;
     base->lpVtbl->Release(base);
     return water;
 }
