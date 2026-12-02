@@ -604,6 +604,7 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
             L.reach = ls.surfaceReach;
             L.kind = 1;
             L.fire = false;
+            L.fireKind = 0;
             L.fill = true;
         }
     }
@@ -653,7 +654,10 @@ bool LampGlowDraw(IDirect3DDevice9* dev)
         // torch or a brazier stayed dark. A model near one of them is lit by both. Fires and lamps each have a
         // share (Torch Light, Lantern Light): at full strength the fires were too bright, and a camp's torches
         // outshone the lampposts beside it.
-        const float share = L.fire ? l.torchLight : l.lanternLight;
+        // Each kind of fire has its own (Torch, Brazier, Campfire, Carried Torch Light).
+        const float fireShare = L.fireKind == 2 ? l.brazierLight : L.fireKind == 3 ? l.campfireLight
+                              : L.fireKind == 4 ? l.carriedLight : l.torchLight;
+        const float share = L.fire ? fireShare : l.lanternLight;
         const float k = gain * l.density * v * share, ks = sgain * (v < 1.0f ? v : 1.0f) * share;
         glows[i]  = (k > 0.0f || l.debug) && !L.fill;
         shines[i] = ks > 0.0f && l.surface > 0.0f;

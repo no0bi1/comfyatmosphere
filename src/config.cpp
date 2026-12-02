@@ -431,6 +431,9 @@ void LoadSettings(const wchar_t* ini)
     s.lamps.surface      = Clamp(GetF(kLamps, L"surface",      s.lamps.surface,      ini), 0.0f, 20.0f);
     s.lamps.torchLight   = Clamp(GetF(kLamps, L"torchLight",   s.lamps.torchLight,   ini), 0.0f, 2.0f);
     s.lamps.lanternLight = Clamp(GetF(kLamps, L"lanternLight", s.lamps.lanternLight, ini), 0.0f, 2.0f);
+    s.lamps.brazierLight  = Clamp(GetF(kLamps, L"brazierLight",  s.lamps.brazierLight,  ini), 0.0f, 2.0f);
+    s.lamps.campfireLight = Clamp(GetF(kLamps, L"campfireLight", s.lamps.campfireLight, ini), 0.0f, 2.0f);
+    s.lamps.carriedLight  = Clamp(GetF(kLamps, L"carriedLight",  s.lamps.carriedLight,  ini), 0.0f, 2.0f);
     s.lamps.indoors      = Clamp(GetF(kLamps, L"indoors",      s.lamps.indoors,      ini), 0.0f, 1.0f);
     s.lamps.density      = Clamp(GetF(kLamps, L"density",      s.lamps.density,      ini), 0.0f, 1.0f);
     s.lamps.day          = Clamp(GetF(kLamps, L"day",          s.lamps.day,          ini), 0.0f, 100.0f);
@@ -584,6 +587,7 @@ void LoadSettings(const wchar_t* ini)
     s.dayNightKey = GetI(kGeneral, L"dayNightKey", s.dayNightKey, ini);
     s.chainWaitMs = GetI(kGeneral, L"chainWaitMs", s.chainWaitMs, ini);
     s.minWorldDraws = GetI(kGeneral, L"minWorldDraws", s.minWorldDraws, ini);
+    s.nameText = GetB(kGeneral, L"nameText", s.nameText, ini);
 
     g_cfg = s;
 }

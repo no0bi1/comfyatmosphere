@@ -1407,13 +1407,16 @@ namespace
 
 // A light from the files is a fire when the word it was taken by names one (mapwmo.cpp), or it was taken by
 // its flames (FLAME). A building's own light (BUILDING) counts as a lamp.
-static bool IsFire(const char* what)
+// Which fire (2026-12-02): 1 torch (and a fire taken by its flames), 2 brazier, 3 campfire, fire pit, bonfire or fireplace; 0 not a fire.
+static int FireKind(const char* what)
 {
-    static const char* const kFires[] = { "TORCH", "BRAZIER", "FIREPLACE", "CAMPFIRE", "FIREPIT", "BONFIRE", "FLAME" };
-    for (const char* f : kFires)
-        if (strcmp(what, f) == 0)
-            return true;
-    return false;
+    struct Fire { const char* word; int kind; };
+    static const Fire kFires[] = { { "TORCH", 1 }, { "FLAME", 1 }, { "BRAZIER", 2 }, { "CAMPFIRE", 3 }, { "FIREPIT", 3 },
+                                   { "BONFIRE", 3 }, { "FIREPLACE", 3 } };
+    for (const Fire& f : kFires)
+        if (strcmp(what, f.word) == 0)
+            return f.kind;
+    return 0;
 }
 
 int LampsGather(const float cam[3], const D3DMATRIX& viewProj, LampLight* out, int max)
@@ -1448,7 +1451,8 @@ int LampsGather(const float cam[3], const D3DMATRIX& viewProj, LampLight* out, i
             l.colour[i] = file[f].colour[i] * g_cfg.lamps.spriteGain * fade;
         l.reach = file[f].reach;
         l.kind  = 1;
-        l.fire  = IsFire(file[f].what);
+        l.fireKind = FireKind(file[f].what);
+        l.fire  = l.fireKind != 0;
         l.fill  = file[f].fill;
         g_gathered.push_back(l);
     }
@@ -1483,6 +1487,7 @@ int LampsGather(const float cam[3], const D3DMATRIX& viewProj, LampLight* out, i
         l.reach = t.reach;
         l.kind  = t.kind;
         l.fire  = t.kind == 0;   // the client's own lights are torches and braziers; its glow sprites, lampposts
+        l.fireKind = l.fire ? 4 : 0;   // the lights a file does not place: the ones NPCs carry
         g_gathered.push_back(l);
     }
     // The stabiliser. Match this frame's lights to the held ones (the nearest within kStabSame yards).

@@ -365,9 +365,15 @@ struct LampSettings
     // Two kinds of light (2026-10-01), each with its own share of the glow and of the light on surfaces. In a
     // Duskwood camp seven pole torches and a campfire stood within a few yards, and a walkway lamppost beside
     // it, one light four yards up, looked dim next to them.
-    float torchLight   = 0.23f;     // fires: torches, braziers, campfires, fireplaces, and the game's own lights
+    float torchLight   = 0.23f;     // fires: torches (and any fire taken by its flames); the other fires have their own, below. Once: braziers, campfires, fireplaces, and the game's own lights
                                     // (those NPCs carry too). The game lights its models with its own lights
                                     // already, so at 1 a model near one is lit twice. Torch Light, in percent
+    // A slider of its own for each of the other fires (2026-12-02), each starting where Torch Light does: braziers,
+    // campfires (campfires, fire pits, bonfires and fireplaces) and the torches NPCs carry (the game's own lights).
+    // Brazier Light, Campfire Light and Carried Torch Light, in percent
+    float brazierLight  = 0.23f;
+    float campfireLight = 0.23f;
+    float carriedLight  = 0.23f;
     float lanternLight = 0.69f;     // lamps: lampposts, lanterns, candles, chandeliers, and the buildings' own
                                     // lights. Lantern Light, in percent
     float indoors      = 0.29f;     // all lamps while you are inside a building, eased over half a second at the
@@ -759,6 +765,7 @@ struct Settings
     int   chainWaitMs = 10000;      // how long to wait for an old comfygrass.dll to finish patching first
     int   minWorldDraws = 16;       // world draws needed before a switch to 2D counts as the end of the
                                     // world (depth, shadows and volumetric light run there)
+    bool  nameText = true;          // the names over units' heads drawn after the effects (nametext.cpp)
 };
 
 extern Settings g_cfg;

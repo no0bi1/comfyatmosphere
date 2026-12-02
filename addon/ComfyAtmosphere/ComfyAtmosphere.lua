@@ -39,6 +39,9 @@ COMFYATMOSPHERE_LAMP_GLOW      = "Lamp Glow";
 COMFYATMOSPHERE_LAMP_DISTANCE  = "Lamp Distance";
 COMFYATMOSPHERE_LANTERN_LIGHT  = "Lantern Light";
 COMFYATMOSPHERE_TORCH_LIGHT    = "Torch Light";
+COMFYATMOSPHERE_BRAZIER_LIGHT  = "Brazier Light";
+COMFYATMOSPHERE_CAMPFIRE_LIGHT = "Campfire Light";
+COMFYATMOSPHERE_CARRIED_LIGHT  = "Carried Torch Light";
 COMFYATMOSPHERE_INDOOR_LAMPS   = "Indoor Lamps";
 COMFYATMOSPHERE_LAMPS_DAY      = "Lamps by Day";
 COMFYATMOSPHERE_LAMP_HIDE      = "Lamp Wall Margin";
@@ -491,9 +494,45 @@ local ENTRIES = {
 	{
 		-- Percent: [lamps] torchLight. The game lights its models with its own torches already.
 		name = "COMFYATMOSPHERE_TORCH_LIGHT",
-		desc = "How brightly torches, braziers, campfires and the torches NPCs carry glow and light the ground and walls near them. The game lights characters near them already, so at 100 they are lit twice.",
+		desc = "How brightly torches glow and light the ground and walls near them. Braziers, campfires and carried torches have sliders of their own. The game lights characters near them already, so at 100 they are lit twice.",
 		type = "slider",
 		cvar = "comfyTorchLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent: [lamps] brazierLight.
+		name = "COMFYATMOSPHERE_BRAZIER_LIGHT",
+		desc = "How brightly braziers glow and light the ground and walls near them.",
+		type = "slider",
+		cvar = "comfyBrazierLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent: [lamps] campfireLight.
+		name = "COMFYATMOSPHERE_CAMPFIRE_LIGHT",
+		desc = "How brightly campfires, fire pits, bonfires and fireplaces glow and light the ground and walls near them.",
+		type = "slider",
+		cvar = "comfyCampfireLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent: [lamps] carriedLight.
+		name = "COMFYATMOSPHERE_CARRIED_LIGHT",
+		desc = "How brightly the torches NPCs carry glow and light the ground and walls near them.",
+		type = "slider",
+		cvar = "comfyCarriedLight",
 		dependency = { "comfyLamps", "1" },
 		minval = 0,
 		maxval = 200,
@@ -2242,7 +2281,7 @@ local WINDOW_SECTIONS = {
 	{ "Fog", { "comfyMist", "comfyMistDensity", "comfyMistHeight", "comfyMistBrightness", "comfyMistSun", "comfyMistToward", "comfyMistHorizon",
 	           "comfyMistReach", "comfyMistSky", "comfyMistPatches", "comfyMistLow", "comfyMistWater",
 	           "comfyMistMorning", "comfyMistLamps", "comfyMistWind", "comfyMistWindDir" } },
-	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight",
+	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight", "comfyBrazierLight", "comfyCampfireLight", "comfyCarriedLight",
 	             "comfyIndoorLamps", "comfyLampsDay", "comfyLampHide", "comfyLighthouses", "comfyLighthouseBeam", "comfyLighthouseBeacon", "comfyLighthouseLength", "comfyLighthouseDistance", "comfyLighthouseWidth", "comfyLighthouseSpread", "comfyLighthouseSpeed", "comfyLighthouseTwoBeams", "comfyLighthouseGlint", "comfyLighthouseFace", "comfyLighthouseFaceTilt", "comfyLighthouseFaceSoft", "comfyLighthouseWaterWidth" } },
 	{ "Shadows", { "comfySunShadows", "comfySunShadowsWorld", "comfySunShadowsUnits", "comfyShadowLock",
 	               "comfyShadowTilt", "comfyShadowRiseFrom", "comfyShadowHighest", "comfySunShadowStrength", "comfySunShadowsNight",
@@ -2482,6 +2521,7 @@ local function WindowBuild()
 	local function Add(option, i, parent, x, y, width)
 		local name = "ComfyAtmosphereWindowControl" .. i;
 		local control = { option = option };
+		local top = y;   -- where it stands: y is moved down to the row under it below
 		if option.type == "checkbutton" then
 			local box = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate");
 			box:SetWidth(26);
@@ -2532,7 +2572,7 @@ local function WindowBuild()
 			y = y - ROW_SLIDER;
 		end
 		control.frame.comfyOption = option;
-		control.home, control.homeX, control.homeY = parent, x, y;
+		control.home, control.homeX, control.homeY = parent, x, top;   -- its own place, not the row under it (2026-12-02)
 		control.frame:SetScript("OnEnter", WindowTooltip);
 		control.frame:SetScript("OnLeave", WindowTooltipHide);
 		table.insert(windowControls, control);
@@ -2659,11 +2699,45 @@ local function WindowBuild()
 		if option.cvar ~= WINDOW_MASTER and not WINDOW_LEFT_OUT[option.cvar] and HasCVar(option.cvar) then
 			local t = sectionOf[option.cvar] or others;
 			heights[t] = Add(option, i, contents[t], 0, heights[t], contentWidth);
+			windowControls[table.getn(windowControls)].tab = t;   -- its page, for that page's reset button
 		end
 	end
 	for t = 1, count do
 		if WINDOW_SECTIONS[t][1] == "Time" then
 			heights[t] = TimeSectionBuild(contents[t], heights[t], contentWidth);
+		end
+	end
+	-- A reset button at the foot of each page (2026-12-02, the owner): this page's controls back to the ini's values, as
+	-- the Defaults button does for every page. GetCVarDefault is not in every 1.12 client.
+	if GetCVarDefault then
+		for t = 1, count do
+			local reset = CreateFrame("Button", "ComfyAtmosphereWindowReset" .. t, contents[t], "UIPanelButtonTemplate");
+			reset:SetWidth(120);
+			reset:SetHeight(22);
+			reset:SetPoint("TOPLEFT", contents[t], "TOPLEFT", 8, heights[t] - 8);
+			reset:SetText("Reset this page");
+			GreyButton(reset);
+			reset.comfyTab = t;
+			reset:SetScript("OnClick", function()
+				for _, control in ipairs(windowControls) do
+					if control.tab == this.comfyTab then
+						local ok, value = pcall(GetCVarDefault, control.option.cvar);
+						if ok and value then
+							SetCVar(control.option.cvar, value);
+						end
+					end
+				end
+				WindowRefresh();
+			end);
+			reset:SetScript("OnEnter", function()
+				GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
+				GameTooltip:SetText("Reset this page", 1, 1, 1);
+				GameTooltip:AddLine("Puts every setting on this page back to its default. The other pages are left as they are.",
+					NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1);
+				GameTooltip:Show();
+			end);
+			reset:SetScript("OnLeave", WindowTooltipHide);
+			heights[t] = heights[t] - 34;
 		end
 	end
 	for t = 1, count do
@@ -2726,7 +2800,9 @@ local function WindowBuild()
 		for _, control in ipairs(windowControls) do
 			local option = control.option;
 			local hay = string.lower(WindowLabel(option) .. " " .. (option.desc or ""));
-			if string.find(hay, text, 1, true) then
+			if option.cvar == WINDOW_MASTER then
+				-- Atmosphere Effects stays at the top, over the results (2026-12-02).
+			elseif string.find(hay, text, 1, true) then
 				Place(control, results, 0, y);
 				control.frame:Show();
 				y = y - control.height;

@@ -26,6 +26,7 @@ add_library(comfyatmos SHARED
     src/sunpath.cpp
     src/sundot.cpp
     src/bodymask.cpp
+    src/nametext.cpp
     src/cover.cpp
     src/lamps.cpp
     src/lampglow.cpp
