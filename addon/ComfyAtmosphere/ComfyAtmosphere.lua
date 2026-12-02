@@ -42,6 +42,8 @@ COMFYATMOSPHERE_TORCH_LIGHT    = "Torch Light";
 COMFYATMOSPHERE_BRAZIER_LIGHT  = "Brazier Light";
 COMFYATMOSPHERE_CAMPFIRE_LIGHT = "Campfire Light";
 COMFYATMOSPHERE_CARRIED_LIGHT  = "Carried Torch Light";
+COMFYATMOSPHERE_TERRAIN_LIGHTS = "Game Terrain Lights";
+COMFYATMOSPHERE_GAME_TERRAIN_SHADOWS = "Game Terrain Shadows";
 COMFYATMOSPHERE_INDOOR_LAMPS   = "Indoor Lamps";
 COMFYATMOSPHERE_LAMPS_DAY      = "Lamps by Day";
 COMFYATMOSPHERE_LAMP_HIDE      = "Lamp Wall Margin";
@@ -538,6 +540,22 @@ local ENTRIES = {
 		maxval = 200,
 		step = 1,
 		numberLabels = 1,
+	},
+	{
+		-- [lamps] terrainLights (2026-12-02, the owner). The client lights the ground's vertices with its own point
+		-- lights, which shows as a bright square under a torch. Unticked, they are off for the terrain's draws only.
+		name = "COMFYATMOSPHERE_TERRAIN_LIGHTS",
+		desc = "On: the game's own torch and lamp lights also light the ground, per vertex, as it does (this can leave a bright square under a torch). Off: only the atmosphere's light lights the ground.",
+		type = "checkbutton",
+		cvar = "comfyTerrainLights",
+	},
+	{
+		-- [sunshadows] gameTerrainShadows (2026-12-02, the owner). SyncMapShadows holds the CVar mapShadows at 0
+		-- while the effects are on; ticked, the player's own setting is left alone.
+		name = "COMFYATMOSPHERE_GAME_TERRAIN_SHADOWS",
+		desc = "On: the game's own baked terrain shadows (its mapShadows setting) are left as you have them. Off: they are held off while the effects are on, since they disagree with the sun shadows.",
+		type = "checkbutton",
+		cvar = "comfyGameTerrainShadows",
 	},
 	{
 		-- Percent: [lamps] indoors.
@@ -2281,11 +2299,11 @@ local WINDOW_SECTIONS = {
 	{ "Fog", { "comfyMist", "comfyMistDensity", "comfyMistHeight", "comfyMistBrightness", "comfyMistSun", "comfyMistToward", "comfyMistHorizon",
 	           "comfyMistReach", "comfyMistSky", "comfyMistPatches", "comfyMistLow", "comfyMistWater",
 	           "comfyMistMorning", "comfyMistLamps", "comfyMistWind", "comfyMistWindDir" } },
-	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight", "comfyBrazierLight", "comfyCampfireLight", "comfyCarriedLight",
+	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight", "comfyBrazierLight", "comfyCampfireLight", "comfyCarriedLight", "comfyTerrainLights",
 	             "comfyIndoorLamps", "comfyLampsDay", "comfyLampHide", "comfyLighthouses", "comfyLighthouseBeam", "comfyLighthouseBeacon", "comfyLighthouseLength", "comfyLighthouseDistance", "comfyLighthouseWidth", "comfyLighthouseSpread", "comfyLighthouseSpeed", "comfyLighthouseTwoBeams", "comfyLighthouseGlint", "comfyLighthouseFace", "comfyLighthouseFaceTilt", "comfyLighthouseFaceSoft", "comfyLighthouseWaterWidth" } },
 	{ "Shadows", { "comfySunShadows", "comfySunShadowsWorld", "comfySunShadowsUnits", "comfyShadowLock",
 	               "comfyShadowTilt", "comfyShadowRiseFrom", "comfyShadowHighest", "comfySunShadowStrength", "comfySunShadowsNight",
-	               "comfySunShadowsUnitStrength", "comfySunShadowsBody", "comfyShadowOnWater", "comfySunGlide", "comfyTreeShade", "comfyFoliageShadeSize", "comfyFoliageShadeEdge", "comfyFoliageSelfShade", "comfyFoliageCreatureShadow", "comfySunlight", "comfyShadeTint",
+	               "comfySunShadowsUnitStrength", "comfyGameTerrainShadows", "comfySunShadowsBody", "comfyShadowOnWater", "comfySunGlide", "comfyTreeShade", "comfyFoliageShadeSize", "comfyFoliageShadeEdge", "comfyFoliageSelfShade", "comfyFoliageCreatureShadow", "comfySunlight", "comfyShadeTint",
 	               "comfySunTint", "comfyShadowResolution", "comfyShadowSoftness", "comfyShadowEvery",
 	               "comfyShadowNear" } },
 	{ "Sky", { "comfyRays", "comfyRaysStrength", "comfyRaysSoften", "comfyRaysSmooth", "comfyNightStrength", "comfyNightIndoors",
@@ -3454,14 +3472,16 @@ end
 
 -- Terrain shadows (the CVar mapShadows): the terrain's baked shadow disagrees with ours, so while the effects
 -- are on (the master CVar is 1) it is held at 0, even if the player sets it to 1 again. When the effects go
--- off, and at logout, it goes back to what it was before this code first set it.
+-- off, and at logout, it goes back to what it was before this code first set it. With Game Terrain Shadows
+-- ticked (comfyGameTerrainShadows, 2026-12-02) it is not held: it goes back as when the effects are off.
 local mapShadowsSaved = nil;
 local mapShadowsApplied = false;
 
 -- ConsoleExec, not SetCVar: the console command runs the client's handler that flips the render flag, and a 0
 -- read back from Config.wtf says nothing about the flag, so the first pass of a session always runs it.
 local function SyncMapShadows(logout)
-	local on = not logout and (not HasCVar("comfyAtmosphere") or GetCVar("comfyAtmosphere") == "1");
+	local on = not logout and (not HasCVar("comfyAtmosphere") or GetCVar("comfyAtmosphere") == "1")
+		and not (HasCVar("comfyGameTerrainShadows") and GetCVar("comfyGameTerrainShadows") == "1");
 	if on then
 		local now = GetCVar("mapShadows");
 		if now ~= "0" or not mapShadowsApplied then

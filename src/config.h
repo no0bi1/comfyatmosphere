@@ -323,6 +323,8 @@ struct SunShadowSettings
                                   // a model it made patches where the arm shades the body
     float softness   = 1.0f;      // how far apart the nine taps of the soft edge are, in map texels.
                                   // Each tap blends four texels, so 0 is sharp but not stepped
+    bool  gameTerrainShadows = false; // 1 = the game's own terrain shadow setting (the CVar mapShadows) is left as the
+                                    // player has it; 0 = the addon holds it at 0 while the effects are on
     float baked      = 0.0f;      // 0..1: how much of the terrain's own baked shadow is kept while these
                                   // draw (terrainshade.cpp). It points one way at every hour. Back in
                                   // full as they fade at dusk

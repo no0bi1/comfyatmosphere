@@ -19,3 +19,12 @@ shows as a square. Our own light on surfaces is per pixel and round, and still l
 Written without a Windows toolchain. Stand by a torch carrier at night with the square showing, run
 `/atmos lamps.terrainLights 0`, and check the square goes and the ground still gets our round light. If terrain looks
 too dark, or other fixed-function draws changed, set it back to 1.
+
+## In-game controls (same day)
+
+- **Game Terrain Lights** (Lamps page, `comfyTerrainLights`): the box for `[lamps] terrainLights`. Ticked is the game's
+  behaviour; unticked switches its point lights off for the terrain's draws.
+- **Game Terrain Shadows** (Shadows page, `comfyGameTerrainShadows`, `[sunshadows] gameTerrainShadows`): unticked, the
+  addon holds the client's `mapShadows` at 0 while the effects are on, as before. Ticked, it stops holding it and gives
+  back what it saved, if it ever held it. If `mapShadows` is already 0 in `Config.wtf`, the box does not turn the
+  shadows on: set `/script SetCVar("mapShadows", 1)` too.
