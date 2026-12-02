@@ -2699,11 +2699,45 @@ local function WindowBuild()
 		if option.cvar ~= WINDOW_MASTER and not WINDOW_LEFT_OUT[option.cvar] and HasCVar(option.cvar) then
 			local t = sectionOf[option.cvar] or others;
 			heights[t] = Add(option, i, contents[t], 0, heights[t], contentWidth);
+			windowControls[table.getn(windowControls)].tab = t;   -- its page, for that page's reset button
 		end
 	end
 	for t = 1, count do
 		if WINDOW_SECTIONS[t][1] == "Time" then
 			heights[t] = TimeSectionBuild(contents[t], heights[t], contentWidth);
+		end
+	end
+	-- A reset button at the foot of each page (2026-12-02, the owner): this page's controls back to the ini's values, as
+	-- the Defaults button does for every page. GetCVarDefault is not in every 1.12 client.
+	if GetCVarDefault then
+		for t = 1, count do
+			local reset = CreateFrame("Button", "ComfyAtmosphereWindowReset" .. t, contents[t], "UIPanelButtonTemplate");
+			reset:SetWidth(120);
+			reset:SetHeight(22);
+			reset:SetPoint("TOPLEFT", contents[t], "TOPLEFT", 8, heights[t] - 8);
+			reset:SetText("Reset this page");
+			GreyButton(reset);
+			reset.comfyTab = t;
+			reset:SetScript("OnClick", function()
+				for _, control in ipairs(windowControls) do
+					if control.tab == this.comfyTab then
+						local ok, value = pcall(GetCVarDefault, control.option.cvar);
+						if ok and value then
+							SetCVar(control.option.cvar, value);
+						end
+					end
+				end
+				WindowRefresh();
+			end);
+			reset:SetScript("OnEnter", function()
+				GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
+				GameTooltip:SetText("Reset this page", 1, 1, 1);
+				GameTooltip:AddLine("Puts every setting on this page back to its default. The other pages are left as they are.",
+					NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1);
+				GameTooltip:Show();
+			end);
+			reset:SetScript("OnLeave", WindowTooltipHide);
+			heights[t] = heights[t] - 34;
 		end
 	end
 	for t = 1, count do
