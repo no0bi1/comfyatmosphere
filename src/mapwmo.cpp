@@ -211,6 +211,7 @@ namespace
         int         count = 0;
         float       pos[kMaxFlames][3] = {};
         float       colour[3] = {};
+        uint8_t     step = kStepUnknown;
     };
     std::unordered_map<std::string, LightModelInfo> g_lightModels;
 
@@ -228,7 +229,7 @@ namespace
         {
             info.word  = word;
             info.reach = reach;
-            info.count = LightFlames(read ? &m : nullptr, strcmp(word, "FLAME") != 0, info.pos, info.colour);
+            info.count = LightFlames(read ? &m : nullptr, strcmp(word, "FLAME") != 0, info.pos, info.colour, &info.step);
         }
         return g_lightModels.emplace(name, info).first->second;
     }
@@ -281,6 +282,7 @@ namespace
                     // a building in Auberdine). No lamp stands at it, so its glow was a ball in the air. A lamp at the
                     // same place replaces it below.
                     L.fill = true;
+                    L.step = kStepBuilding;
                     strncpy_s(L.what, "BUILDING", _TRUNCATE);
                     out.lights.push_back(L);
                 }
@@ -341,6 +343,8 @@ namespace
                 memcpy(L.colour, info.colour, sizeof(L.colour));
                 L.reach = info.reach * (std::min)((std::max)(scale, 0.5f), 2.0f);
                 L.set = set;
+                L.step = info.step;
+                LightModelName(name, L.model, sizeof(L.model));
                 strncpy_s(L.what, info.word, _TRUNCATE);
                 out.lights.push_back(L);
             }
@@ -392,27 +396,76 @@ const char* LightModelWord(const std::string& file, const M2Model* m, float& rea
     return nullptr;
 }
 
-int LightFlames(const M2Model* m, bool byWord, float pos[][3], float colour[3])
+const char* LightStepName(uint8_t step)
 {
+    switch (step)
+    {
+    case kStepFire:      return "flame emitters";
+    case kStepGlow:      return "additive glow quads";
+    case kStepGlass:     return "glass";
+    case kStepQuad:      return "small blended quads";
+    case kStepEmitter:   return "emitters";
+    case kStepTop:       return "top of the box";
+    case kStepBody:      return "body (a tall model)";
+    case kStepNoModel:   return "no model read";
+    case kStepBuilding:  return "the building's own light";
+    case kStepWallGlass: return "glass in the walls";
+    default:             return "unknown";
+    }
+}
+
+void LightModelName(const std::string& path, char* out, size_t size)
+{
+    if (!size)
+        return;
+    const std::string file = path.substr(path.find_last_of("\\/") + 1);
+    const size_t keep = (std::min)(file.size(), size - 1);
+    memcpy(out, file.data() + file.size() - keep, keep);
+    out[keep] = 0;
+}
+
+int LightFlames(const M2Model* m, bool byWord, float pos[][3], float colour[3], uint8_t* step)
+{
+    uint8_t stepOwn;
+    uint8_t& how = step ? *step : stepOwn;
     // The orange the lights had before the colour was read, for a model that names none.
     colour[0] = 1.0f; colour[1] = 0.62f; colour[2] = 0.29f;
     pos[0][0] = pos[0][1] = 0.0f;
     pos[0][2] = 0.5f;
+    how = kStepNoModel;
     if (!m || m->pos.empty())
         return 1;
     if (m->haveColour)
         memcpy(colour, m->flameColour, 3 * sizeof(float));
-    // A model taken by its name: its glow quads, else its emitters. One taken by its flames: those alone, since
-    // a building's small blended meshes (a window) are no flame.
-    const std::vector<float>& pts = !byWord ? m->firePts : !m->quadPts.empty() ? m->quadPts : m->emitPts;
-    const size_t n = pts.size() / 3;
+    // A model taken by its flames: those alone, since a building's small blended meshes (a window) are no flame.
+    // One taken by its name, the first of (2026-12-02, after Lumenveil): its flame emitters, its additive glow
+    // quads, its glass, any small blended quad, its other emitters. Until then its quads, else its emitters.
+    const std::vector<float>* chosen = &m->firePts;
+    how = kStepFire;
+    if (byWord)
+    {
+        const struct { const std::vector<float>* pts; LightStep step; } order[] = {
+            { &m->firePts, kStepFire }, { &m->glowPts, kStepGlow }, { &m->glassPts, kStepGlass },
+            { &m->quadPts, kStepQuad }, { &m->emitPts, kStepEmitter },
+        };
+        for (const auto& o : order)
+            if (!o.pts->empty())
+            {
+                chosen = o.pts;
+                how = o.step;
+                break;
+            }
+    }
+    const size_t n = chosen->size() / 3;
     if (!n)
     {
         // Without a flame, near the top of the model (a pole torch: FREESTANDINGTORCH02), or for a tall one its
         // body: an Undercity lantern's chain reaches 84 yards up, so that box's top is no use.
+        how = m->height <= 6.0f ? kStepTop : kStepBody;
         memcpy(pos[0], m->height <= 6.0f ? m->top : m->middle, 3 * sizeof(float));
         return 1;
     }
+    const std::vector<float>& pts = *chosen;
     // Points within 3 yards of each other, directly or through others, are one light at their middle.
     std::vector<int> group(n, -1);
     int groups = 0;
@@ -503,6 +556,7 @@ static void LampsInGeometry(const std::vector<float>& pts, WmoMesh& out)
         L.colour[0] = 1.0f; L.colour[1] = 0.80f; L.colour[2] = 0.24f;
         L.reach = 10.0f;
         L.set = 0;
+        L.step = kStepWallGlass;
         strncpy_s(L.what, "LAMP", _TRUNCATE);
         out.lights.push_back(L);
     }

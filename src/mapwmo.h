@@ -14,6 +14,8 @@ struct WmoLight
     uint16_t set;        // the doodad set it belongs to (0 is shown with every placement)
     char     what[12];   // the keyword it was taken by, for the probe
     bool     fill;       // the building's own light (MOLT): lights surfaces, draws no glow
+    uint8_t  step;       // the step that placed it (LightStep), for the probe
+    char     model[32];  // the model's file, the end of it if longer, for the probe; empty for none
 };
 
 // A building's floors, for the fog's ground under the terrain (MapFloorHeight): its opaque triangles that lie
@@ -76,7 +78,19 @@ constexpr int kMaxFlames = 6;   // lights one model may give
 // Where a light model's flames are, in its own space, and their colour: from what M2Load read. Flames within
 // 3 yards of each other are one light (a chandelier's candles); a tower with a fire at each corner gives one at
 // each. With no flame in the file, one light in orange near the model's top. Returns how many.
-int LightFlames(const M2Model* m, bool byWord, float pos[][3], float colour[3]);
+// step, if given, gets the step that placed them (LightStep).
+int LightFlames(const M2Model* m, bool byWord, float pos[][3], float colour[3], uint8_t* step = nullptr);
+// Which step placed a light (2026-12-02), for the probe's "placed by". In LightFlames's order for a model taken by
+// its name: its flame emitters, its additive glow quads, its glass, any small blended quad, its other emitters,
+// the top of its box (or its body, for a tall one).
+enum LightStep : uint8_t
+{
+    kStepUnknown = 0, kStepFire, kStepGlow, kStepGlass, kStepQuad, kStepEmitter, kStepTop, kStepBody, kStepNoModel,
+    kStepBuilding, kStepWallGlass,
+};
+const char* LightStepName(uint8_t step);
+// The end of a model's path that fits a probe field of `size` bytes.
+void LightModelName(const std::string& path, char* out, size_t size);
 
 // The root file and its groups into one mesh of the opaque triangles. Loader thread only (mpq.cpp).
 // What a building's own light (MOLT) is to a flame near it: the same lamp, which the flame replaces; a light

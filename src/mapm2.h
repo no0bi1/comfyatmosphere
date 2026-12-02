@@ -23,13 +23,20 @@ struct M2Model
     bool                  animated = false;   // a vertex on a bone with 16 or more keyframes: it moves (a gryphon roost)
     // The flame, for a model that gives light (mapwmo.cpp): where its glow quads and its particle emitters are,
     // in the model's own space, and their colour. flame 0 = the model has neither (an unlit candle, or a lamp
-    // that glows by its texture alone); haveColour = a colour was read.
+    // that glows by its texture alone); haveColour = a colour was read. Every point here is in the model's
+    // resting pose (the first frame of its Stand animation, its bones applied), not where the file stores it
+    // (2026-12-02, after Lumenveil's lamp_extract), and pulled back into the model's box if it lay more than 4
+    // yards outside it. pos above stays as the file has it, for the shadow map.
     int                   flame = 0;          // 0 none, 1 particle emitters, 2 glow quads
     bool                  haveColour = false;
     std::vector<float>    quadPts;            // each glow quad's centre, x y z
+    std::vector<float>    glowPts;            // the quads drawn additively (blend 3 or 4): the glow round a flame
+    std::vector<float>    glassPts;           // the lamp's glass: the largest unlit mesh with a light word in its
+                                              // texture, else the largest unlit mesh; one point, or none
     std::vector<float>    emitPts;            // each additive emitter's place
     std::vector<float>    firePts;            // each additive emitter whose texture is a flame: a model with any
                                               // burns, whatever its name (a pyre, a campfire's wood pile)
+    int                   clamped = 0;        // points pulled back into the box
     float                 flameColour[3] = {}; // brightest channel 1
     float                 middle[3] = {};      // the median vertex: the body of the model, whatever hangs off it
     float                 top[3] = {};         // the box's centre across, 85% of the way up
