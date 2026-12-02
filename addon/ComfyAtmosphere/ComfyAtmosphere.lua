@@ -2521,6 +2521,7 @@ local function WindowBuild()
 	local function Add(option, i, parent, x, y, width)
 		local name = "ComfyAtmosphereWindowControl" .. i;
 		local control = { option = option };
+		local top = y;   -- where it stands: y is moved down to the row under it below
 		if option.type == "checkbutton" then
 			local box = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate");
 			box:SetWidth(26);
@@ -2571,7 +2572,7 @@ local function WindowBuild()
 			y = y - ROW_SLIDER;
 		end
 		control.frame.comfyOption = option;
-		control.home, control.homeX, control.homeY = parent, x, y;
+		control.home, control.homeX, control.homeY = parent, x, top;   -- its own place, not the row under it (2026-12-02)
 		control.frame:SetScript("OnEnter", WindowTooltip);
 		control.frame:SetScript("OnLeave", WindowTooltipHide);
 		table.insert(windowControls, control);
@@ -2765,7 +2766,9 @@ local function WindowBuild()
 		for _, control in ipairs(windowControls) do
 			local option = control.option;
 			local hay = string.lower(WindowLabel(option) .. " " .. (option.desc or ""));
-			if string.find(hay, text, 1, true) then
+			if option.cvar == WINDOW_MASTER then
+				-- Atmosphere Effects stays at the top, over the results (2026-12-02).
+			elseif string.find(hay, text, 1, true) then
 				Place(control, results, 0, y);
 				control.frame:Show();
 				y = y - control.height;
