@@ -365,9 +365,16 @@ struct LampSettings
     // Two kinds of light (2026-10-01), each with its own share of the glow and of the light on surfaces. In a
     // Duskwood camp seven pole torches and a campfire stood within a few yards, and a walkway lamppost beside
     // it, one light four yards up, looked dim next to them.
-    float torchLight   = 0.23f;     // fires: torches, braziers, campfires, fireplaces, and the game's own lights
+    float torchLight   = 0.23f;     // fires: torches (and any fire taken by its flames), and the base of the other fires: braziers, campfires, fireplaces, and the game's own lights
                                     // (those NPCs carry too). The game lights its models with its own lights
                                     // already, so at 1 a model near one is lit twice. Torch Light, in percent
+    // Torch Light is the base for every fire, and these three scale it for one kind each (2026-12-02): a brazier, a
+    // campfire (campfires, fire pits, bonfires and fireplaces) and the torches NPCs carry (the game's own lights). 1 = as
+    // bright as Torch Light, so a setting made before them looks the same. Brazier Light, Campfire Light and Carried
+    // Torch Light, in percent
+    float brazierLight  = 1.0f;
+    float campfireLight = 1.0f;
+    float carriedLight  = 1.0f;
     float lanternLight = 0.69f;     // lamps: lampposts, lanterns, candles, chandeliers, and the buildings' own
                                     // lights. Lantern Light, in percent
     float indoors      = 0.29f;     // all lamps while you are inside a building, eased over half a second at the

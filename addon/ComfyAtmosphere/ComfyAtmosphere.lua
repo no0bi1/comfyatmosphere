@@ -39,6 +39,9 @@ COMFYATMOSPHERE_LAMP_GLOW      = "Lamp Glow";
 COMFYATMOSPHERE_LAMP_DISTANCE  = "Lamp Distance";
 COMFYATMOSPHERE_LANTERN_LIGHT  = "Lantern Light";
 COMFYATMOSPHERE_TORCH_LIGHT    = "Torch Light";
+COMFYATMOSPHERE_BRAZIER_LIGHT  = "Brazier Light";
+COMFYATMOSPHERE_CAMPFIRE_LIGHT = "Campfire Light";
+COMFYATMOSPHERE_CARRIED_LIGHT  = "Carried Torch Light";
 COMFYATMOSPHERE_INDOOR_LAMPS   = "Indoor Lamps";
 COMFYATMOSPHERE_LAMPS_DAY      = "Lamps by Day";
 COMFYATMOSPHERE_LAMP_HIDE      = "Lamp Wall Margin";
@@ -491,9 +494,45 @@ local ENTRIES = {
 	{
 		-- Percent: [lamps] torchLight. The game lights its models with its own torches already.
 		name = "COMFYATMOSPHERE_TORCH_LIGHT",
-		desc = "How brightly torches, braziers, campfires and the torches NPCs carry glow and light the ground and walls near them. The game lights characters near them already, so at 100 they are lit twice.",
+		desc = "How brightly torches glow and light the ground and walls near them. Braziers, campfires and the torches NPCs carry are a share of this, set below. The game lights characters near them already, so at 100 they are lit twice.",
 		type = "slider",
 		cvar = "comfyTorchLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent of Torch Light: [lamps] brazierLight.
+		name = "COMFYATMOSPHERE_BRAZIER_LIGHT",
+		desc = "How brightly braziers glow and light their surroundings, as a percent of Torch Light. 100 is as bright as the torches.",
+		type = "slider",
+		cvar = "comfyBrazierLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent of Torch Light: [lamps] campfireLight.
+		name = "COMFYATMOSPHERE_CAMPFIRE_LIGHT",
+		desc = "How brightly campfires, fire pits, bonfires and fireplaces glow and light their surroundings, as a percent of Torch Light.",
+		type = "slider",
+		cvar = "comfyCampfireLight",
+		dependency = { "comfyLamps", "1" },
+		minval = 0,
+		maxval = 200,
+		step = 1,
+		numberLabels = 1,
+	},
+	{
+		-- Percent of Torch Light: [lamps] carriedLight.
+		name = "COMFYATMOSPHERE_CARRIED_LIGHT",
+		desc = "How brightly the torches NPCs carry glow and light their surroundings, as a percent of Torch Light.",
+		type = "slider",
+		cvar = "comfyCarriedLight",
 		dependency = { "comfyLamps", "1" },
 		minval = 0,
 		maxval = 200,
@@ -2242,7 +2281,7 @@ local WINDOW_SECTIONS = {
 	{ "Fog", { "comfyMist", "comfyMistDensity", "comfyMistHeight", "comfyMistBrightness", "comfyMistSun", "comfyMistToward", "comfyMistHorizon",
 	           "comfyMistReach", "comfyMistSky", "comfyMistPatches", "comfyMistLow", "comfyMistWater",
 	           "comfyMistMorning", "comfyMistLamps", "comfyMistWind", "comfyMistWindDir" } },
-	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight",
+	{ "Lamps", { "comfyLamps", "comfyLampGlow", "comfyLampDistance", "comfyLanternLight", "comfyTorchLight", "comfyBrazierLight", "comfyCampfireLight", "comfyCarriedLight",
 	             "comfyIndoorLamps", "comfyLampsDay", "comfyLampHide", "comfyLighthouses", "comfyLighthouseBeam", "comfyLighthouseBeacon", "comfyLighthouseLength", "comfyLighthouseDistance", "comfyLighthouseWidth", "comfyLighthouseSpread", "comfyLighthouseSpeed", "comfyLighthouseTwoBeams", "comfyLighthouseGlint", "comfyLighthouseFace", "comfyLighthouseFaceTilt", "comfyLighthouseFaceSoft", "comfyLighthouseWaterWidth" } },
 	{ "Shadows", { "comfySunShadows", "comfySunShadowsWorld", "comfySunShadowsUnits", "comfyShadowLock",
 	               "comfyShadowTilt", "comfyShadowRiseFrom", "comfyShadowHighest", "comfySunShadowStrength", "comfySunShadowsNight",
