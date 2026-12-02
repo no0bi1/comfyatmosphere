@@ -553,7 +553,7 @@ local ENTRIES = {
 		-- [sunshadows] gameTerrainShadows (2026-12-02, the owner). SyncMapShadows holds the CVar mapShadows at 0
 		-- while the effects are on; ticked, the player's own setting is left alone.
 		name = "COMFYATMOSPHERE_GAME_TERRAIN_SHADOWS",
-		desc = "On: the game's own baked terrain shadows (its mapShadows setting) are left as you have them. Off: they are held off while the effects are on, since they disagree with the sun shadows.",
+		desc = "On: the game's own baked terrain shadows (its mapShadows setting) are left as you have them. Off: they are held off while the effects are on, since they disagree with the sun shadows. Needs a logout (or a restart) to take effect.",
 		type = "checkbutton",
 		cvar = "comfyGameTerrainShadows",
 	},
