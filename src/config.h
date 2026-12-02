@@ -756,6 +756,7 @@ struct Settings
     int   chainWaitMs = 10000;      // how long to wait for an old comfygrass.dll to finish patching first
     int   minWorldDraws = 16;       // world draws needed before a switch to 2D counts as the end of the
                                     // world (depth, shadows and volumetric light run there)
+    bool  nameText = true;          // the names over units' heads drawn after the effects (nametext.cpp)
 };
 
 extern Settings g_cfg;

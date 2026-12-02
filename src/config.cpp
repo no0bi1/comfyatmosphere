@@ -583,6 +583,7 @@ void LoadSettings(const wchar_t* ini)
     s.dayNightKey = GetI(kGeneral, L"dayNightKey", s.dayNightKey, ini);
     s.chainWaitMs = GetI(kGeneral, L"chainWaitMs", s.chainWaitMs, ini);
     s.minWorldDraws = GetI(kGeneral, L"minWorldDraws", s.minWorldDraws, ini);
+    s.nameText = GetB(kGeneral, L"nameText", s.nameText, ini);
 
     g_cfg = s;
 }

@@ -24,6 +24,7 @@
 #include "bench.h"
 #include <intrin.h>
 #include "bodymask.h"
+#include "nametext.h"
 #include "client.h"
 #include "common.h"
 #include "cover.h"
@@ -881,6 +882,8 @@ namespace
             Log("  [draw %4u] SATURATION     x %.2f", g_probe.draws, GradeSaturationNow());
         // The sun's dots last, over everything ([sun] debug, sundot.cpp).
         SunDotDraw(dev);
+        // The names over units' heads last of the passes: on the finished image, with the world's depth (nametext.cpp).
+        NameTextDraw(dev);
         if (haveVp)
             dev->lpVtbl->SetViewport(dev, &oldVp);
         g_inPass = false;
@@ -1141,6 +1144,7 @@ namespace
             LampGlowReset();
             SunShadowsReset();
             BodyMaskReset();
+            NameTextReset();
             TerrainShadeReset();
             GameGlowReset();
             WaterReset();
@@ -1289,6 +1293,7 @@ namespace
         LampGlowReset();
         SunShadowsReset();
         BodyMaskReset();
+        NameTextReset();
         TerrainShadeReset();
         GameGlowReset();
         WaterReset();
@@ -1413,6 +1418,7 @@ namespace
         VolumeFrameEnd();
         LampsFrameEnd();
         BodyMarkFrameEnd(dev);
+        NameTextFrameEnd();
         WaterFrameEnd(dev);
         GrassFrameEnd();
         LightsFrame();
@@ -1548,6 +1554,7 @@ namespace
         LampGlowReset();
         SunShadowsReset();
         BodyMaskReset();
+        NameTextReset();
         TerrainShadeReset();
         GameGlowReset();
         WaterReset();
@@ -3064,6 +3071,9 @@ namespace
         NoteLampDraw(dev, true, static_cast<UINT>(bvi) + mvi, nv);
         MaybeFireRays(dev);
         CountDraw(dev, "DrawIndexed", prim, pc, true, static_cast<UINT>(bvi) + mvi, nv);
+        // The names over units' heads are drawn later, after the passes (nametext.cpp).
+        if (!g_inPass && !g_skyPhase && !g_worldEnded && !g_vshader && NameTextTake(dev, prim, bvi, mvi, nv, si, pc))
+            return S_OK;
         if (!g_inPass && !g_skyPhase && !g_worldEnded)
             BodyMarkDraw(dev);   // the stencil mark of a body (bodymask.cpp)
         if (IsSeeThroughModel(dev))
