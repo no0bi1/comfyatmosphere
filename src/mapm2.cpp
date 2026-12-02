@@ -59,18 +59,50 @@ namespace
     //               Kalimdor, 100 burn one and match no light word (scratchpad flame_scan.js): 44 wood piles,
     //               49 cauldrons, 27 outposts, 14 stone pyres (outside Northshire Abbey). Embers alone (a
     //               burning tree, a cart) do not count, and neither do FIRESWIRL, FIRERING and FIREPLUME.
-    void Flame(const std::vector<uint8_t>& d, M2Model& out, uint32_t nSub, uint32_t ofsSub, uint32_t nUnits,
+    // Three steps after Lumenveil's tools/lamp_extract/m2_lights.cpp (2026-12-02):
+    //   Rest pose   Every point is taken in the resting pose, not where the file stores it: rest holds each
+    //               view-local vertex moved by its bones (M2Load), and an emitter is moved by its own bone
+    //               (+20, a uint16; boneMats, 12 floats a bone). A lantern hung on a bone that lowers it is drawn
+    //               lower than the file says. Lumenveil moves only emitters and the model's own lights by their
+    //               bones; the vertices, so the glow quads and the glass, are moved here too.
+    //   Glass       The largest submesh drawn unlit (render flags bit 0x1) whose texture names a light (GLOW,
+    //               LIGHT, LAMP, LANTERN, FLARE, FIRE, FLAME, CANDLE, TORCH, but not SHAFT, BEAM or SKYLIGHT),
+    //               else the largest unlit one: the lamp's glass, which glows whatever the scene's light.
+    //   Clamp       Any point more than 4 yards outside the box of the vertices is pulled back to its edge:
+    //               some emitters sit far off the model, on a rig bone (Lumenveil's ClampFlamesIntoModel).
+    bool GlowTexture(const std::string& name)
+    {
+        std::string t = name.substr(name.find_last_of("\\/") + 1);
+        for (char& ch : t)
+            ch = ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 32) : ch;
+        for (const char* w : { "SHAFT", "BEAM", "SKYLIGHT" })
+            if (t.find(w) != std::string::npos)
+                return false;
+        for (const char* w : { "GLOW", "LIGHT", "LAMP", "LANTERN", "FLARE", "FIRE", "FLAME", "CANDLE", "TORCH" })
+            if (t.find(w) != std::string::npos)
+                return true;
+        return false;
+    }
+
+    void Apply34(const float m[12], const float p[3], float out[3])
+    {
+        for (int r = 0; r < 3; ++r)
+            out[r] = m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3];
+    }
+
+    void Flame(const std::vector<uint8_t>& d, M2Model& out, const std::vector<float>& rest,
+               const std::vector<float>& boneMats, uint32_t nSub, uint32_t ofsSub, uint32_t nUnits,
                uint32_t ofsUnits, uint32_t nMat, uint32_t ofsMat)
     {
-        if (!out.pos.empty())
+        float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
+        if (!rest.empty())
         {
-            const size_t n = out.pos.size() / 3;
-            float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
+            const size_t n = rest.size() / 3;
             for (size_t i = 0; i < n; ++i)
                 for (int j = 0; j < 3; ++j)
                 {
-                    lo[j] = (std::min)(lo[j], out.pos[i * 3 + j]);
-                    hi[j] = (std::max)(hi[j], out.pos[i * 3 + j]);
+                    lo[j] = (std::min)(lo[j], rest[i * 3 + j]);
+                    hi[j] = (std::max)(hi[j], rest[i * 3 + j]);
                 }
             out.top[0] = (lo[0] + hi[0]) * 0.5f;
             out.top[1] = (lo[1] + hi[1]) * 0.5f;
@@ -80,7 +112,7 @@ namespace
             for (int j = 0; j < 3; ++j)
             {
                 for (size_t i = 0; i < n; ++i)
-                    axis[i] = out.pos[i * 3 + j];
+                    axis[i] = rest[i * 3 + j];
                 std::nth_element(axis.begin(), axis.begin() + n / 2, axis.end());
                 out.middle[j] = axis[n / 2];
             }
@@ -99,14 +131,17 @@ namespace
                     U16(d, ofsMat + mat * 4ull + 2) < 2 || ofsSub + (sub + 1) * 32ull > d.size())
                     continue;
                 const uint32_t start = U16(d, ofsSub + sub * 32ull + 4), count = U16(d, ofsSub + sub * 32ull + 6);
-                if (!count || count > 24 || (start + count) * 3ull > out.pos.size())
+                if (!count || count > 24 || (start + count) * 3ull > rest.size())
                     continue;
                 used[sub] = true;
                 float c[3] = {};
                 for (uint32_t k = 0; k < count; ++k)
                     for (int j = 0; j < 3; ++j)
-                        c[j] += out.pos[(start + k) * 3 + j] / count;
+                        c[j] += rest[(start + k) * 3 + j] / count;
                 out.quadPts.insert(out.quadPts.end(), c, c + 3);
+                const uint16_t blend = U16(d, ofsMat + mat * 4ull + 2);
+                if (blend == 3 || blend == 4)   // additive
+                    out.glowPts.insert(out.glowPts.end(), c, c + 3);
                 if (col >= 0 && static_cast<uint32_t>(col) < nCol && ofsCol + (col + 1) * 56ull <= d.size())
                 {
                     const size_t t = ofsCol + col * 56ull;
@@ -142,6 +177,12 @@ namespace
                 }
                 float p[3];
                 memcpy(p, &d[o + 8], 12);
+                const uint16_t bone = U16(d, o + 20);
+                if ((bone + 1) * 12ull <= boneMats.size())
+                {
+                    const float raw[3] = { p[0], p[1], p[2] };
+                    Apply34(&boneMats[bone * 12ull], raw, p);
+                }
                 out.emitPts.insert(out.emitPts.end(), p, p + 3);
                 const uint16_t tex = U16(d, o + 22);
                 if (tex < nTex && ofsTex + (tex + 1) * 16ull <= d.size() && U32(d, ofsTex + tex * 16ull) == 0)
@@ -176,6 +217,71 @@ namespace
                     partCol[j] += sum[j] / weight;
                 ++parts;
             }
+        // The glass: each submesh's first texture unit, unlit ones only.
+        {
+            const uint32_t nLook = U32(d, 0x94), ofsLook = U32(d, 0x98);
+            std::vector<bool> seen(nSub, false);
+            uint32_t bestGlow = 0, bestAny = 0;
+            float glow[3] = {}, plain[3] = {};
+            if (static_cast<uint64_t>(ofsUnits) + nUnits * 24ull <= d.size())
+                for (uint32_t i = 0; i < nUnits; ++i)
+                {
+                    const size_t o = ofsUnits + i * 24ull;
+                    const uint16_t sub = U16(d, o + 4), mat = U16(d, o + 10), look = U16(d, o + 16);
+                    if (sub >= nSub || seen[sub])
+                        continue;
+                    seen[sub] = true;
+                    if (mat >= nMat || ofsMat + mat * 4ull + 4 > d.size() || !(U16(d, ofsMat + mat * 4ull) & 0x1) ||
+                        ofsSub + (sub + 1) * 32ull > d.size())
+                        continue;
+                    const uint32_t start = U16(d, ofsSub + sub * 32ull + 4), count = U16(d, ofsSub + sub * 32ull + 6);
+                    if (!count || (start + count) * 3ull > rest.size())
+                        continue;
+                    std::string tex;
+                    if (look < nLook && ofsLook + look * 2ull + 2 <= d.size())
+                    {
+                        const uint16_t t = U16(d, ofsLook + look * 2ull);
+                        if (t < nTex && ofsTex + (t + 1) * 16ull <= d.size() && U32(d, ofsTex + t * 16ull) == 0)
+                            tex = TextureName(d, U32(d, ofsTex + t * 16ull + 12), U32(d, ofsTex + t * 16ull + 8));
+                    }
+                    const bool isGlow = GlowTexture(tex);
+                    if (count <= (isGlow ? bestGlow : bestAny))
+                        continue;
+                    float c[3] = {};
+                    for (uint32_t k = 0; k < count; ++k)
+                        for (int j = 0; j < 3; ++j)
+                            c[j] += rest[(start + k) * 3 + j] / count;
+                    if (isGlow)
+                    {
+                        bestGlow = count;
+                        memcpy(glow, c, sizeof(c));
+                    }
+                    else
+                    {
+                        bestAny = count;
+                        memcpy(plain, c, sizeof(c));
+                    }
+                }
+            if (bestGlow)
+                out.glassPts.assign(glow, glow + 3);
+            else if (bestAny)
+                out.glassPts.assign(plain, plain + 3);
+        }
+        // Points far off the model, back to its box.
+        if (!rest.empty())
+            for (std::vector<float>* pts : { &out.firePts, &out.glowPts, &out.glassPts, &out.quadPts, &out.emitPts })
+                for (size_t i = 0; i + 2 < pts->size(); i += 3)
+                {
+                    float* p = &(*pts)[i];
+                    bool outside = false;
+                    for (int j = 0; j < 3; ++j)
+                        outside = outside || p[j] < lo[j] - 4.0f || p[j] > hi[j] + 4.0f;
+                    if (!outside)
+                        continue;
+                    for (int j = 0; j < 3; ++j)
+                        p[j] = (std::min)((std::max)(p[j], lo[j]), hi[j]);
+                    ++out.clamped;
+                }
         out.flame = !out.quadPts.empty() ? 2 : parts ? 1 : 0;
         const float* rgb = quadCols ? quadCol : parts ? partCol : nullptr;
         if (rgb)
@@ -324,7 +430,49 @@ bool M2Load(const std::string& name, M2Model& out)
         keyed += b.blend == 1 ? b.count : 0;
     }
     out.alpha = keyed && keyed * 4 >= all;
-    Flame(d, out, nSub, ofsSub, nUnits, ofsUnits, nMat, ofsMat);
+    // The resting pose (2026-12-02): the first frame of the Stand animation (id 0), or of the first one if the
+    // model has none, each bone's matrix with its parents', and each vertex the weighted mean of it moved by
+    // each of its up to four bones (weights at +12, bone indices at +16, which name bones directly, as the
+    // animated test above reads them). For the flame alone: pos is kept as the file has it.
+    std::vector<float> rest = out.pos, boneMats;
+    {
+        M2Anim anim;
+        if (M2AnimRead(d, anim) && !anim.bones.empty())
+        {
+            int seq = anim.seqs.empty() ? -1 : 0;
+            for (size_t i = 0; i < anim.seqs.size(); ++i)
+                if (anim.seqs[i].id == 0)
+                {
+                    seq = static_cast<int>(i);
+                    break;
+                }
+            const float ms = seq >= 0 ? static_cast<float>(anim.seqs[seq].start) : 0.0f;
+            const size_t nb = anim.bones.size();
+            boneMats.resize(nb * 12);
+            for (size_t b = 0; b < nb; ++b)
+                M2AnimBone(anim, static_cast<int>(b), seq, ms, &boneMats[b * 12]);
+            for (uint32_t i = 0; i < nIndex; ++i)
+            {
+                const size_t o = ofsVert + static_cast<size_t>(U16(d, ofsIndex + i * 2)) * 48;
+                float sum[3] = {}, weight = 0.0f;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const uint8_t w = d[o + 12 + k], b = d[o + 16 + k];
+                    if (!w || b >= nb)
+                        continue;
+                    float p[3];
+                    Apply34(&boneMats[b * 12ull], &out.pos[i * 3], p);
+                    for (int j = 0; j < 3; ++j)
+                        sum[j] += w * p[j];
+                    weight += w;
+                }
+                if (weight > 0.0f)
+                    for (int j = 0; j < 3; ++j)
+                        rest[i * 3 + j] = sum[j] / weight;
+            }
+        }
+    }
+    Flame(d, out, rest, boneMats, nSub, ofsSub, nUnits, ofsUnits, nMat, ofsMat);
     return true;
 }
 

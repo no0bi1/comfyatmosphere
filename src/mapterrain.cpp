@@ -504,10 +504,13 @@ namespace
                 float r[3][3], fp[kMaxFlames][3], colour[3];
                 EulerZYX(rotDeg[1] * deg, rotDeg[0] * deg, rotDeg[2] * deg, r);
                 const float sc = scale16 / 1024.0f;
-                const int nf = LightFlames(it->second.get(), strcmp(word, "FLAME") != 0, fp, colour);
+                uint8_t step = kStepUnknown;
+                const int nf = LightFlames(it->second.get(), strcmp(word, "FLAME") != 0, fp, colour, &step);
                 for (int f = 0; f < nf; ++f)
                 {
                     MapLight L = {};
+                    L.step = step;
+                    LightModelName(name, L.model, sizeof(L.model));
                     memcpy(L.colour, colour, sizeof(colour));
                     for (int j = 0; j < 3; ++j)
                         L.pos[j] = (j < 2 ? -1.0f : 1.0f) * sc *
@@ -881,6 +884,7 @@ namespace
         int         count = 0;
         float       pos[kMaxFlames][3] = {};
         float       colour[3] = {};
+        uint8_t     step = kStepUnknown;
     };
 
     // A creature display's model (2026-10-04): the vertex count of each of its views, read once by the loader.
@@ -1097,7 +1101,7 @@ namespace
                     {
                         o.word  = word;
                         o.reach = reach;
-                        o.count = LightFlames(ok ? &m : nullptr, strcmp(word, "FLAME") != 0, o.pos, o.colour);
+                        o.count = LightFlames(ok ? &m : nullptr, strcmp(word, "FLAME") != 0, o.pos, o.colour, &o.step);
                     }
                 }
                 std::lock_guard<std::mutex> lock(g_mx);
@@ -1499,6 +1503,8 @@ namespace
                 w.reach = L.reach * (std::min)((std::max)(o.scale, 0.5f), 2.0f);
                 memcpy(w.colour, L.colour, sizeof(w.colour));
                 strncpy_s(w.what, L.word, _TRUNCATE);
+                w.step = L.step;
+                LightModelName(L.model, w.model, sizeof(w.model));
                 g_objLights.push_back(w);
             }
         }
@@ -1530,6 +1536,8 @@ namespace
                 memcpy(w.colour, L.colour, sizeof(w.colour));
                 memcpy(w.what, L.what, sizeof(w.what));
                 w.fill = L.fill;
+                w.step = L.step;
+                memcpy(w.model, L.model, sizeof(w.model));
                 g_fileLights.push_back(w);
             }
         }
@@ -1659,9 +1667,9 @@ void MapTerrainUpdate(IDirect3DDevice9* dev, const float player[3], float reach,
             ObjectLight o = std::move(g_doneObj.front());
             g_doneObj.pop_front();
             if (o.word)
-                Log("map terrain: game object display %u (%s): %s, %d light%s, reach %.0f, colour (%.2f %.2f %.2f)",
-                    o.display, o.model.c_str(), o.word, o.count, o.count == 1 ? "" : "s", o.reach, o.colour[0],
-                    o.colour[1], o.colour[2]);
+                Log("map terrain: game object display %u (%s): %s, %d light%s, reach %.0f, colour (%.2f %.2f %.2f), "
+                    "placed by %s", o.display, o.model.c_str(), o.word, o.count, o.count == 1 ? "" : "s", o.reach,
+                    o.colour[0], o.colour[1], o.colour[2], LightStepName(o.step));
             g_objectLights[o.display] = std::move(o);
         }
         while (!g_doneModelViews.empty())
@@ -1999,6 +2007,22 @@ void MapObjectsLog(const float at[3], float radius)
             : "(not read yet)", L && L->word ? L->word : "no light");
     }
     Log("map terrain: %d of %d game objects within %.0f yards", shown, n, radius);
+    // The lights from the files near by, and which step of LightFlames placed each (2026-12-02): when a lamp's
+    // light sits wrong, this and the model's name show which step is at fault.
+    int lights = 0;
+    for (const std::vector<MapLight>* list : { &g_fileLights, &g_objLights })
+        for (const MapLight& L : *list)
+        {
+            const float dx = L.pos[0] - at[0], dy = L.pos[1] - at[1], dz = L.pos[2] - at[2];
+            const float d = sqrtf(dx * dx + dy * dy + dz * dz);
+            if (d > radius)
+                continue;
+            ++lights;
+            Log("map terrain:   %s light %5.1f yd at (%.1f %.1f %.1f), %s, %s, placed by %s",
+                list == &g_fileLights ? "file" : "object", d, L.pos[0], L.pos[1], L.pos[2], L.what,
+                L.model[0] ? L.model : "(no model)", LightStepName(L.step));
+        }
+    Log("map terrain: %d lights within %.0f yards", lights, radius);
 }
 
 bool MapIndoors(const float p[3], char* why, size_t whySize, float* roomBox)

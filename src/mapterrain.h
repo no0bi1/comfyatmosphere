@@ -65,6 +65,8 @@ struct MapLight
     float colour[3];
     char  what[12];
     bool  fill;   // lights surfaces and draws no glow (WmoLight::fill)
+    uint8_t step;       // the step that placed it (LightStep in mapwmo.h), for the probe
+    char    model[32];  // the model's file, for the probe
 };
 // The lights within radius yards of `at`, up to max; and how many are held.
 int MapLightsNear(const float at[3], float radius, MapLight* out, int max);
