@@ -2380,6 +2380,41 @@ namespace
         return hr;
     }
 
+    // The terrain is drawn through the fixed pipeline (FVF 0x12: position and normal) with up to three of the
+    // client's point lights on, so a torch lights the ground's vertices and the light shows as a bright square
+    // (2026-12-02, the owner, with the mod unloaded too). With [lamps] terrainLights 0 the point and spot lights
+    // are switched off round that draw and back on after it, through the client's own LightEnable: the hook
+    // above them only counts. Lamps have already read them for this draw (NoteLampDraw), so they still place
+    // the lights. The sun's light, a directional one, stays.
+    HRESULT FwdIdxNoLocalLights(IDirect3DDevice9* dev, D3DPRIMITIVETYPE prim, INT bvi, UINT mvi, UINT nv, UINT si,
+                                UINT pc)
+    {
+        DWORD fvf = 0, lighting = 0;
+        dev->lpVtbl->GetFVF(dev, &fvf);
+        if (fvf != 0x12 || !g_oLightEnable)
+            return FwdIdx(dev, prim, bvi, mvi, nv, si, pc);
+        dev->lpVtbl->GetRenderState(dev, D3DRS_LIGHTING, &lighting);
+        if (!lighting)
+            return FwdIdx(dev, prim, bvi, mvi, nv, si, pc);
+        DWORD off = 0;
+        for (DWORD li = 0; li < 8; ++li)
+        {
+            BOOL on = FALSE;
+            if (FAILED(dev->lpVtbl->GetLightEnable(dev, li, &on)) || !on)
+                continue;
+            D3DLIGHT9 L = {};
+            if (FAILED(dev->lpVtbl->GetLight(dev, li, &L)) || L.Type == D3DLIGHT_DIRECTIONAL)
+                continue;
+            g_oLightEnable(dev, li, FALSE);
+            off |= 1u << li;
+        }
+        const HRESULT hr = FwdIdx(dev, prim, bvi, mvi, nv, si, pc);
+        for (DWORD li = 0; li < 8; ++li)
+            if (off & (1u << li))
+                g_oLightEnable(dev, li, TRUE);
+        return hr;
+    }
+
     // The game's rain streaks, for [sky] hideRainStreaks (2026-10-11, the owner: screenshots of the weather show
     // nothing through them). DrawPrimitive through the client's rain shader, blended DESTCOLOR, SRCCOLOR with no
     // depth write, a 16 x 128 texture: as WaterNoteRain finds them, which counts them first, so the rain is still known.
@@ -3163,6 +3198,9 @@ namespace
             if (GrassTake(dev, grass, hr))
                 return hr;
         }
+        // [lamps] terrainLights 0: the client's point lights are off for the terrain's draws (2026-12-02).
+        if (!g_cfg.lamps.terrainLights && g_cfg.master && !g_inPass && !g_skyPhase && !g_worldEnded && !g_vshader)
+            return FwdIdxNoLocalLights(dev, prim, bvi, mvi, nv, si, pc);
         return FwdIdx(dev, prim, bvi, mvi, nv, si, pc);
     }
 

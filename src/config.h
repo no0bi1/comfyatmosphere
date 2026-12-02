@@ -390,6 +390,9 @@ struct LampSettings
                                     // distance if that is more. Off screen, a light gets no through. 0 = off
     float hiddenShare  = 0.05f;     // 0..1: the share of its glow a hidden light keeps, so a wrong call (a lamp
                                     // behind a post or leaves) dims it and does not put it out
+    bool  terrainLights = true;     // 1 = the client's own point lights light the terrain, per vertex, as it does.
+                                    // 0 = they are switched off for the terrain's draws only, so a torch no
+                                    // longer leaves a bright square on the ground; our light on surfaces stays
     bool  sprites      = true;      // also glow around lampposts, found by their glow sprite
     float fogReach     = 2.6f;      // how far into the fog a lamp still glows: the fade (over the far half of
                                     // the fog) stretched by this. Lamp Distance, in percent
