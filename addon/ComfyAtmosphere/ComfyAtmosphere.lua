@@ -494,7 +494,7 @@ local ENTRIES = {
 	{
 		-- Percent: [lamps] torchLight. The game lights its models with its own torches already.
 		name = "COMFYATMOSPHERE_TORCH_LIGHT",
-		desc = "How brightly torches glow and light the ground and walls near them. Braziers, campfires and the torches NPCs carry are a share of this, set below. The game lights characters near them already, so at 100 they are lit twice.",
+		desc = "How brightly torches glow and light the ground and walls near them. Braziers, campfires and carried torches have sliders of their own. The game lights characters near them already, so at 100 they are lit twice.",
 		type = "slider",
 		cvar = "comfyTorchLight",
 		dependency = { "comfyLamps", "1" },
@@ -504,9 +504,9 @@ local ENTRIES = {
 		numberLabels = 1,
 	},
 	{
-		-- Percent of Torch Light: [lamps] brazierLight.
+		-- Percent: [lamps] brazierLight.
 		name = "COMFYATMOSPHERE_BRAZIER_LIGHT",
-		desc = "How brightly braziers glow and light their surroundings, as a percent of Torch Light. 100 is as bright as the torches.",
+		desc = "How brightly braziers glow and light the ground and walls near them.",
 		type = "slider",
 		cvar = "comfyBrazierLight",
 		dependency = { "comfyLamps", "1" },
@@ -516,9 +516,9 @@ local ENTRIES = {
 		numberLabels = 1,
 	},
 	{
-		-- Percent of Torch Light: [lamps] campfireLight.
+		-- Percent: [lamps] campfireLight.
 		name = "COMFYATMOSPHERE_CAMPFIRE_LIGHT",
-		desc = "How brightly campfires, fire pits, bonfires and fireplaces glow and light their surroundings, as a percent of Torch Light.",
+		desc = "How brightly campfires, fire pits, bonfires and fireplaces glow and light the ground and walls near them.",
 		type = "slider",
 		cvar = "comfyCampfireLight",
 		dependency = { "comfyLamps", "1" },
@@ -528,9 +528,9 @@ local ENTRIES = {
 		numberLabels = 1,
 	},
 	{
-		-- Percent of Torch Light: [lamps] carriedLight.
+		-- Percent: [lamps] carriedLight.
 		name = "COMFYATMOSPHERE_CARRIED_LIGHT",
-		desc = "How brightly the torches NPCs carry glow and light their surroundings, as a percent of Torch Light.",
+		desc = "How brightly the torches NPCs carry glow and light the ground and walls near them.",
 		type = "slider",
 		cvar = "comfyCarriedLight",
 		dependency = { "comfyLamps", "1" },

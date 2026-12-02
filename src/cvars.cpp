@@ -287,7 +287,7 @@ namespace
         "comfyShadowHighest",
         // Night Indoors (2026-12-01): [night] indoors, a box. On, the night's darkness is not lifted in rooms.
         "comfyNightIndoors",
-        // Brazier Light, Campfire Light and Carried Torch Light (2026-12-02): [lamps] brazierLight, campfireLight, carriedLight, percent of Torch Light.
+        // Brazier Light, Campfire Light and Carried Torch Light (2026-12-02): [lamps] brazierLight, campfireLight, carriedLight, percent.
         "comfyBrazierLight", "comfyCampfireLight", "comfyCarriedLight",
     };
 
