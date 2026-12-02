@@ -18,6 +18,7 @@
 
 #include <windows.h>
 #include <d3d9.h>
+#include <vector>
 
 #include "common.h"
 #include "config.h"
@@ -34,6 +35,12 @@ namespace
         D3DPRIMITIVETYPE prim = D3DPT_TRIANGLELIST;
         INT  baseVertex = 0;
         UINT minIndex = 0, numVertices = 0, startIndex = 0, primCount = 0;
+        // The geometry itself, copied when the draw is taken (2026-12-02, flicker): the state block holds the
+        // client's vertex and index buffers, not what was in them, and the client reuses those dynamic buffers
+        // for later draws before the passes run, so a replay read other data.
+        std::vector<BYTE> verts, idx;
+        UINT stride = 0;
+        D3DFORMAT idxFmt = D3DFMT_INDEX16;
     };
 
     Held g_held[kMax];
@@ -63,6 +70,64 @@ namespace
         }
         tex->lpVtbl->Release(tex);
         return font;
+    }
+
+    // Copy the draw's vertices (rebased to start at 0) and indices out of the client's buffers.
+    bool Snapshot(IDirect3DDevice9* dev, Held& h, INT baseVertex, UINT minIndex, UINT numVertices, UINT startIndex,
+                  UINT primCount)
+    {
+        auto* d = dev->lpVtbl;
+        IDirect3DVertexBuffer9* vb = nullptr;
+        UINT off = 0, stride = 0;
+        d->GetStreamSource(dev, 0, &vb, &off, &stride);
+        IDirect3DIndexBuffer9* ib = nullptr;
+        d->GetIndices(dev, &ib);
+        bool ok = false;
+        if (vb && ib && stride >= 24 && numVertices && primCount)
+        {
+            D3DINDEXBUFFER_DESC id = {};
+            ib->lpVtbl->GetDesc(ib, &id);
+            const UINT isz = id.Format == D3DFMT_INDEX32 ? 4 : 2;
+            const UINT nIdx = primCount * 3;
+            const INT first = baseVertex + static_cast<INT>(minIndex);
+            if (first >= 0 && (id.Format == D3DFMT_INDEX32 || id.Format == D3DFMT_INDEX16) &&
+                (startIndex + nIdx) * isz <= id.Size)
+            {
+                void* pv = nullptr;
+                void* pi = nullptr;
+                if (SUCCEEDED(vb->lpVtbl->Lock(vb, off + static_cast<UINT>(first) * stride, numVertices * stride, &pv,
+                                               D3DLOCK_READONLY)) && pv)
+                {
+                    h.verts.assign(static_cast<BYTE*>(pv), static_cast<BYTE*>(pv) + numVertices * stride);
+                    vb->lpVtbl->Unlock(vb);
+                    if (SUCCEEDED(ib->lpVtbl->Lock(ib, startIndex * isz, nIdx * isz, &pi, D3DLOCK_READONLY)) && pi)
+                    {
+                        h.idx.assign(static_cast<BYTE*>(pi), static_cast<BYTE*>(pi) + nIdx * isz);
+                        ib->lpVtbl->Unlock(ib);
+                        // Indices were relative to baseVertex; the copy starts at minIndex, so rebase them.
+                        ok = true;
+                        for (UINT i = 0; i < nIdx && ok; ++i)
+                        {
+                            if (isz == 2)
+                            {
+                                WORD* w = reinterpret_cast<WORD*>(h.idx.data()) + i;
+                                if (*w < minIndex || *w - minIndex >= numVertices) ok = false; else *w = static_cast<WORD>(*w - minIndex);
+                            }
+                            else
+                            {
+                                DWORD* w = reinterpret_cast<DWORD*>(h.idx.data()) + i;
+                                if (*w < minIndex || *w - minIndex >= numVertices) ok = false; else *w -= minIndex;
+                            }
+                        }
+                        h.stride = stride;
+                        h.idxFmt = id.Format;
+                    }
+                }
+            }
+        }
+        if (vb) vb->lpVtbl->Release(vb);
+        if (ib) ib->lpVtbl->Release(ib);
+        return ok;
     }
 
     bool IsNameText(IDirect3DDevice9* dev, D3DPRIMITIVETYPE prim)
@@ -110,6 +175,8 @@ bool NameTextTake(IDirect3DDevice9* dev, D3DPRIMITIVETYPE prim, INT baseVertex, 
     }
     if (FAILED(h.sb->lpVtbl->Capture(h.sb)))
         return false;
+    if (!Snapshot(dev, h, baseVertex, minIndex, numVertices, startIndex, primCount))
+        return false;   // could not copy the geometry: the names stay in the world, as before
     h.prim = prim;
     h.baseVertex = baseVertex;
     h.minIndex = minIndex;
@@ -144,7 +211,8 @@ void NameTextDraw(IDirect3DDevice9* dev)
             continue;
         // As the client drew them, tested against the world's depth, but writing none: the UI is next.
         d->SetRenderState(dev, D3DRS_ZWRITEENABLE, FALSE);
-        d->DrawIndexedPrimitive(dev, h.prim, h.baseVertex, h.minIndex, h.numVertices, h.startIndex, h.primCount);
+        d->DrawIndexedPrimitiveUP(dev, h.prim, 0, h.numVertices, h.primCount, h.idx.data(), h.idxFmt, h.verts.data(),
+                                  h.stride);
     }
     g_restore->lpVtbl->Apply(g_restore);
 }
