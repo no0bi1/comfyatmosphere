@@ -54,11 +54,11 @@ COMFYATMOSPHERE_SHADOWS_UNIT_STRENGTH = "Character Shadow Strength";
 COMFYATMOSPHERE_SHADOWS_BODY   = "Character Backside Shadow";
 COMFYATMOSPHERE_SHADOW_ON_WATER = "Shadow on Water";
 COMFYATMOSPHERE_SUN_GLIDE      = "Sun Smoothing";
-COMFYATMOSPHERE_SHADOWS_WORLD  = "World / Object Shadows";
+COMFYATMOSPHERE_SHADOWS_WORLD  = "All World Shadows";
 COMFYATMOSPHERE_SHADOWS_TERRAIN   = "Terrain Shadows";
 COMFYATMOSPHERE_SHADOWS_BUILDINGS = "Building Shadows";
 COMFYATMOSPHERE_SHADOWS_TREES     = "Tree Shadows";
-COMFYATMOSPHERE_SHADOWS_DOODADS   = "Object Shadows";
+COMFYATMOSPHERE_SHADOWS_DOODADS   = "Doodad Shadows";
 COMFYATMOSPHERE_SHADOWS_UNITS  = "Player / Creature Shadows";
 COMFYATMOSPHERE_SHADOW_LOCK    = "Lock Shadow Angle";
 COMFYATMOSPHERE_SHADOW_TILT    = "Shadow Angle";
@@ -636,7 +636,7 @@ local ENTRIES = {
 	},
 	{
 		name = "COMFYATMOSPHERE_SHADOWS_DOODADS",
-		desc = "Fences, rocks, barrels and other objects cast shadows.",
+		desc = "Fences, rocks, barrels and other doodads cast shadows.",
 		type = "checkbutton",
 		cvar = "comfySunShadowsDoodads",
 		dependency = { "comfySunShadowsWorld", "1" },
