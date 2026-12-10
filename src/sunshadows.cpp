@@ -1330,7 +1330,7 @@ bool SunShadowsDraw(IDirect3DDevice9* dev)
             pc[112 + r * 4 + c] = midVP.m[r][c];
     pc[128] = (biasTex * midTex_ + ss.minGap) / span; pc[129] = offYards; pc[130] = 1.0f / size;
     pc[131] = haveMid ? 1.0f : 0.0f;
-    pc[132] = ss.terrainShade;
+    pc[132] = ss.worldTerrain ? ss.terrainShade : 0.0f;
     pc[133] = terrMap ? 1.0f : 0.0f;
     // The terrain's slack: at least [sunshadows] terrainBias yards. A hill shades from yards away, and at the
     // far map's texel the ground near you shaded itself in faint bands (2026-10-02).

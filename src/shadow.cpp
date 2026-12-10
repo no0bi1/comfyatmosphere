@@ -4299,6 +4299,13 @@ void ShadowWorldEnded(IDirect3DDevice9* dev)
         // outlines, a lighter one and a darker one, and the near map's slack kept the darker one off the feet.
         if (e.unit ? (!unitsHere || (nearPass && !leafPass && !unitPass && doUnits)) : !worldHere)
             return false;
+        // The parts of the world (2026-12-10): in the near and middle maps, each can be left out on its own.
+        if (!e.unit && (nearPass || midPass))
+        {
+            const SunShadowSettings& w = g_cfg.sunShadows;
+            if (r.terrain != 0 ? !w.worldTerrain : !r.vs ? !w.worldBuildings : item.leaf ? !w.worldTrees : !w.worldDoodads)
+                return false;
+        }
         if (unitPass && !(r.vs && e.unit))
             return false;
         if (e.unit && r.vs && DeadSelfPart(r, e.pos))
@@ -4418,13 +4425,16 @@ void ShadowWorldEnded(IDirect3DDevice9* dev)
     // The ground from the files goes where the client's terrain would: the terrain's map, or else the leaf
     // map with terrainLeaves.
     const unsigned long long profFiles = BenchProfBegin();
-    if (worldHere && s.mapTerrain && (doTerr ? terrPass : !terrPass && (doLeaves ? leafPass == s.terrainLeaves : !leafPass)))
+    const SunShadowSettings& parts = g_cfg.sunShadows;
+    const bool partsHere = nearPass || midPass;   // the far map is the volumetric light's: all of it
+    if (worldHere && s.mapTerrain && (!partsHere || parts.worldTerrain) &&
+        (doTerr ? terrPass : !terrPass && (doLeaves ? leafPass == s.terrainLeaves : !leafPass)))
     {
         const unsigned n = MapTerrainDraw(dev, passAbsToSun, cam, s.terrainLow);
         if (nearPass) nearTiles = n; else if (midPass) midTiles = n; else farTiles = n;
     }
     // The buildings from the files: solid.
-    if (worldHere && s.mapTerrain && !leafPass && !terrPass)
+    if (worldHere && s.mapTerrain && !leafPass && !terrPass && (!partsHere || parts.worldBuildings))
     {
         const unsigned n = MapBuildingsDraw(dev, passCut, cam);
         if (nearPass) nearWmos = n; else if (midPass) midWmos = n; else farWmos = n;
@@ -4434,9 +4444,9 @@ void ShadowWorldEnded(IDirect3DDevice9* dev)
     if (worldHere && s.mapTerrain && !terrPass)
     {
         unsigned n = 0;
-        if (!leafPass)
+        if (!leafPass && (!partsHere || parts.worldDoodads))
             n += MapDoodadsDraw(dev, passCut, cam, false, static_cast<DWORD>(s.leafAlpha), D3DCMP_GREATEREQUAL);
-        if (leafPass || !doLeaves)
+        if ((leafPass || !doLeaves) && (!partsHere || parts.worldTrees))
             n += MapDoodadsDraw(dev, passCut, cam, true, static_cast<DWORD>(s.leafAlpha), D3DCMP_GREATEREQUAL);
         if (nearPass) nearDoodads += n; else if (midPass) midDoodads += n; else farDoodads += n;
     }

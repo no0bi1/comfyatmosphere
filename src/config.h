@@ -252,6 +252,13 @@ struct SunShadowSettings
     // which the volumetric light keeps, and the terrain's own baked shadow comes back; units off leaves
     // them out of every map, and the addon gives back the game's round shadow.
     bool  world      = true;
+    // What the world is made of (2026-12-10): with `world` on, each of these can be left out of the near and
+    // middle maps on its own. Terrain: hills and mountains (and the terrain's own map, terrainShade);
+    // buildings: the fixed-function models; trees: models drawn in the leaf maps; doodads: every other model.
+    bool  worldTerrain   = true;
+    bool  worldBuildings = true;
+    bool  worldTrees     = true;
+    bool  worldDoodads   = true;
     bool  units      = true;
     // The shadows at a set tilt from straight down (2026-09-30), whatever the time of day, as the client's
     // own baked shadows are. The azimuth stays the sun's (45 degrees in this client, all day). The rays and

@@ -384,6 +384,10 @@ void LoadSettings(const wchar_t* ini)
 
     s.sunShadows.enabled    = GetB(kSunShadows, L"enabled", s.sunShadows.enabled, ini);
     s.sunShadows.world      = GetB(kSunShadows, L"world", s.sunShadows.world, ini);
+    s.sunShadows.worldTerrain   = GetB(kSunShadows, L"terrain",   s.sunShadows.worldTerrain, ini);
+    s.sunShadows.worldBuildings = GetB(kSunShadows, L"buildings", s.sunShadows.worldBuildings, ini);
+    s.sunShadows.worldTrees     = GetB(kSunShadows, L"trees",     s.sunShadows.worldTrees, ini);
+    s.sunShadows.worldDoodads   = GetB(kSunShadows, L"doodads",   s.sunShadows.worldDoodads, ini);
     s.sunShadows.units      = GetB(kSunShadows, L"units", s.sunShadows.units, ini);
     s.sunShadows.lock       = GetB(kSunShadows, L"lock", s.sunShadows.lock, ini);
     s.sunShadows.lockTilt   = Clamp(GetF(kSunShadows, L"lockTilt", s.sunShadows.lockTilt, ini), 0.0f, 80.0f);

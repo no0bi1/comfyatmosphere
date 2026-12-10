@@ -110,6 +110,7 @@ namespace
                 kNightIndoors,
                 kBrazierLight, kCampfireLight, kCarriedLight,
                 kTerrainLights, kGameTerrainShadows,
+                kShadowsTerrain, kShadowsBuildings, kShadowsTrees, kShadowsDoodads,
                 kKnobs };
 
     const char* const kNames[kKnobs] = {
@@ -293,6 +294,8 @@ namespace
         // Game Terrain Lights and Game Terrain Shadows (2026-12-02): [lamps] terrainLights and [sunshadows]
         // gameTerrainShadows, boxes. The second has no effect in the DLL: the addon reads it (SyncMapShadows).
         "comfyTerrainLights", "comfyGameTerrainShadows",
+        // World / Object Shadows split (2026-12-10): [sunshadows] terrain, buildings, trees, doodads, boxes.
+        "comfySunShadowsTerrain", "comfySunShadowsBuildings", "comfySunShadowsTrees", "comfySunShadowsDoodads",
     };
 
     // The Debug View slider: one number for every effect's debug view, so a view is one move in the
@@ -569,6 +572,10 @@ namespace
         case kCarriedLight:   snprintf(out, cap, "%.0f", s.lamps.carriedLight * 100.0f); break;
         case kTerrainLights:  snprintf(out, cap, "%d", s.lamps.terrainLights ? 1 : 0); break;
         case kGameTerrainShadows: snprintf(out, cap, "%d", s.sunShadows.gameTerrainShadows ? 1 : 0); break;
+        case kShadowsTerrain:   snprintf(out, cap, "%d", s.sunShadows.worldTerrain ? 1 : 0); break;
+        case kShadowsBuildings: snprintf(out, cap, "%d", s.sunShadows.worldBuildings ? 1 : 0); break;
+        case kShadowsTrees:     snprintf(out, cap, "%d", s.sunShadows.worldTrees ? 1 : 0); break;
+        case kShadowsDoodads:   snprintf(out, cap, "%d", s.sunShadows.worldDoodads ? 1 : 0); break;
         case kColour:         snprintf(out, cap, "%d", s.colour.enabled ? 1 : 0); break;
         case kFog:            snprintf(out, cap, "%d", s.fog.enabled ? 1 : 0); break;
         // Ten-thousandths a yard (40 is 0.004), yards, and percentages.
@@ -732,6 +739,10 @@ namespace
         if (c[kCarriedLight].seen)    s.lamps.carriedLight = Clamp(c[kCarriedLight].value * 0.01f, 0.0f, 2.0f);
         if (c[kTerrainLights].seen)   s.lamps.terrainLights = c[kTerrainLights].value != 0.0f;
         if (c[kGameTerrainShadows].seen) s.sunShadows.gameTerrainShadows = c[kGameTerrainShadows].value != 0.0f;
+        if (c[kShadowsTerrain].seen)   s.sunShadows.worldTerrain   = c[kShadowsTerrain].value != 0.0f;
+        if (c[kShadowsBuildings].seen) s.sunShadows.worldBuildings = c[kShadowsBuildings].value != 0.0f;
+        if (c[kShadowsTrees].seen)     s.sunShadows.worldTrees     = c[kShadowsTrees].value != 0.0f;
+        if (c[kShadowsDoodads].seen)   s.sunShadows.worldDoodads   = c[kShadowsDoodads].value != 0.0f;
         if (c[kColour].seen)         s.colour.enabled = c[kColour].value != 0.0f;
         if (c[kFog].seen)            s.fog.enabled    = c[kFog].value != 0.0f;
         if (c[kFogDensity].seen)     s.fog.density    = Clamp(c[kFogDensity].value * 0.0001f, 0.0f, 0.1f);
