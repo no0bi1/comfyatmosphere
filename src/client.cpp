@@ -62,9 +62,8 @@ static bool ClientPlayerRaw(float pos[3]);
 //
 // On a ship or a zeppelin (2026-10-02) the client keeps the position relative to the ship: at Theramore, the
 // camera at (-4002.7 -4729.0 10.2) and the player at (-1.4 -10.3 6.1).
-// The camera is in world coordinates
-// and never more than 50 yards from the player, so a player more than kOffShip yards across from it is on a
-// ship, and the camera's position is given instead. The ship's own place is not read.
+// The camera is in world coordinates and never more than 50 yards from the player, so a player more than
+// kOffShip yards across from it is on a ship, and the camera's position is given instead.
 bool ClientPlayer(float pos[3])
     {
         constexpr float kOffShip = 200.0f;
