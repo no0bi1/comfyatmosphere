@@ -1,0 +1,24 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows-x86:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: .\build.bat
+
+      - name: Upload the mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: comfyatmos-win32
+          path: |
+            comfyatmos.dll
+            comfyatmos.ini
+            addon/
+          if-no-files-found: error
