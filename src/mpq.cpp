@@ -1,14 +1,10 @@
 // mpq: reading files out of the client's MPQ archives.
 //
-// Enough of the format for the terrain (mapterrain.cpp): the header, the two encrypted tables, and
-// sectors stored plain or zlib-compressed. The same subset as tools/model-browser/lib/mpq.js, which was
-// checked against the core's extractor. Measured on 2026-09-29: every .adt in terrain.MPQ, patch.MPQ and
-// patch-2 to patch-9 is zlib (sector mask 0x02) and none is encrypted. PKWARE implode, bzip2 and
-// encrypted files are refused, and the caller then goes without.
+// Enough of the format for the models and the DBC tables: the header, the two encrypted tables, and sectors
+// stored plain or zlib-compressed. PKWARE implode, bzip2 and encrypted files are refused.
 //
-// Which archive wins: base archives < patch.MPQ < patch-0..9 < patch-A..Z, the order client.js uses. For
-// the terrain it is only the numbered patches over patch.MPQ over terrain.MPQ: no lettered patch holds a
-// tile. A file named `.mpq.off` or `.mpq.part` is not an archive.
+// Which archive wins: base archives < patch.MPQ < patch-0..9 < patch-A..Z. A file named `.mpq.off` or
+// `.mpq.part` is not an archive.
 
 #define WIN32_LEAN_AND_MEAN
 
@@ -18,7 +14,6 @@
 #include "mpq.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -428,7 +423,7 @@ namespace
                     return true;
                 }
                 if (!(flags & kCompress) || n < 1 || p[0] != 0x02)
-                    return false;   // implode, bzip2 and the rest: not needed for the terrain
+                    return false;   // implode, bzip2 and the rest: not needed here
                 const size_t before = out.size();
                 return Unzlib(p + 1, n - 1, out) && out.size() - before == want;
             };
@@ -452,7 +447,6 @@ namespace
 
     std::vector<std::unique_ptr<Archive>> g_archives;   // best first
     bool g_opened = false;
-    std::atomic<unsigned> g_count{ 0 };   // read by the render thread, for the probe
 
     int Rank(const std::string& lower)
     {
@@ -522,7 +516,6 @@ bool MpqOpenDir(const wchar_t* dataDir)
     FindClose(h);
     std::stable_sort(g_archives.begin(), g_archives.end(),
                      [](const std::unique_ptr<Archive>& a, const std::unique_ptr<Archive>& b) { return a->rank > b->rank; });
-    g_count = static_cast<unsigned>(g_archives.size());
     Log("mpq: %u archives open, %u could not be read", static_cast<unsigned>(g_archives.size()), failed);
     return !g_archives.empty();
 }
@@ -542,25 +535,4 @@ bool MpqRead(const char* name, std::vector<uint8_t>& out)
         }
     }
     return false;
-}
-
-std::string MpqHolders(const char* name)
-{
-    std::string s;
-    for (const auto& a : g_archives)
-        if (a->Find(name) >= 0)
-        {
-            if (!s.empty())
-                s += ", ";
-            s += a->name;
-        }
-    return s;
-}
-
-unsigned MpqArchiveCount() { return g_count; }
-
-void MpqClose()
-{
-    std::vector<std::unique_ptr<Archive>>().swap(g_archives);
-    g_count = 0;
 }

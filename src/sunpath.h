@@ -8,6 +8,5 @@ enum SkyBody { kBodySun, kBodyMoon1, kBodyMoon2, kBodies };   // kBodyMoon1 is t
 bool SunPathBody(float hour, SkyBody body, float dir[3]);
 
 // The light the effects follow at the hour: the sun by day, the larger moon at night while it is up, else the other
-// moon, else the highest body. second: the other moon at night while the sky draws it (the rays and the water's
-// glint). Returns the body followed.
+// moon, else the highest body. second: the other moon at night while the sky draws it. Returns the body followed.
 SkyBody SunPathLight(float hour, bool night, float dir[3], float second[3], bool& haveSecond);

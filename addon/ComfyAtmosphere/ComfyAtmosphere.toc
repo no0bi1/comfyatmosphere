@@ -1,7 +1,6 @@
 ## Interface: 11200
 ## Title: comfyatmosphere
-## Notes: Fog, light, shadow, water and grass controls on Video > Atmosphere, and in /atmos options. Needs comfyatmos.dll.
+## Notes: Turns off the game's round blob shadows while comfyatmos.dll draws real ones.
 ## Author: comfy-wow
-## SavedVariables: ComfyAtmosphereDB
 
 ComfyAtmosphere.lua
